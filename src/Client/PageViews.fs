@@ -133,7 +133,7 @@ let viewPageContent (model: Model) (dispatch: Msg -> unit) =
         viewRunPage appRoot model.Run dispatch
     | Collect -> viewCollectPage model.Collect dispatch
     | Import -> ImportViews.View ()
-    | Analyse -> AnalysisViews.View ()
+    | Analyse -> PatientDoseViews.AnalysePage ()
     | RunControl -> RunControlViews.View ()
     | Geometry -> SceneViews.View ()
 

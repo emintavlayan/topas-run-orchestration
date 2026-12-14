@@ -148,6 +148,8 @@ let private collectBatchHandler (request: CollectRequest) : Async<Result<Collect
 
 /// Exposes the temporary TSEBT API skeleton.
 let topasApi (_: HttpContext) : ITopasApi = {
+    listPatientDoseFiles = fun () -> async { return loadSettings () |> Result.bind PatientDoseOperation.list }
+    analysePatientDose = fun request -> async { return loadSettings () |> Result.bind (fun settings -> PatientDoseOperation.analyseFile settings request) }
     listSceneInputs = fun () -> async { return loadSettings () |> Result.bind SceneOperation.listInputs }
     loadScene = fun id -> async { return loadSettings () |> Result.bind (fun settings -> SceneOperation.load settings id) }
     loadSceneAsset = fun request -> async { return loadSettings () |> Result.bind (fun settings -> SceneOperation.loadAsset settings request) }

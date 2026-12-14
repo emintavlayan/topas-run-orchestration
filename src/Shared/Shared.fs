@@ -425,6 +425,8 @@ type RunControlOverview = {
 }
 
 type ITopasApi = {
+    listPatientDoseFiles: unit -> Async<Result<PatientDoseFile list, string>>
+    analysePatientDose: PatientDoseRequest -> Async<Result<PatientDoseResult, string>>
     listSceneInputs: unit -> Async<Result<SceneInput list,string>>
     loadScene: string -> Async<Result<SimulationScene,string>>
     loadSceneAsset: SceneAssetRequest -> Async<Result<SceneAsset,string>>

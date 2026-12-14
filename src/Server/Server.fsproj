@@ -34,6 +34,8 @@
     <Compile Include="TopasScene.fs" />
     <Compile Include="PhaseSpaceGeometry.fs" />
     <Compile Include="SceneOperation.fs" />
+    <Compile Include="PatientDoseAnalysis.fs" />
+    <Compile Include="PatientDoseOperation.fs" />
     <Compile Include="Server.fs" />
     <Content Update="appsettings.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

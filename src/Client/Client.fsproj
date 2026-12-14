@@ -21,6 +21,7 @@
         <Compile Include="CollectViews.fs" />
         <Compile Include="AnalysisPlot.fs" />
         <Compile Include="AnalysisViews.fs" />
+        <Compile Include="PatientDoseViews.fs" />
         <Compile Include="ImportViews.fs" />
         <Compile Include="RunControlViews.fs" />
         <Compile Include="SceneViews.fs" />
