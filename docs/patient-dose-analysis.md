@@ -1,10 +1,24 @@
 # Patient dose analysis — research foundation
 
-The Analyse page retains the existing curve workflow and adds Patient dose. The first implementation analyses a **prepared sample file**, not a raw DICOM series. It does not import RTDOSE or RTSTRUCT directly, calculate TOPAS dose, calibrate dose per MU, or validate clinical treatment dose.
+The Analyse page retains the existing curve workflow and adds Patient dose. The server analyses a **prepared sample file**. A separate experimental F# DICOM adapter prepares this file from a restricted CT, RTSTRUCT and RTDOSE combination. Neither component calculates TOPAS dose, calibrates dose per MU, or validates clinical treatment dose.
 
 ## Try it with synthetic data
 
 Copy `examples/patient-dose/synthetic-skin.csv` into `patient-dose/` under the configured Tsebt AppRoot (create the directory if needed). Open Analyse → Patient dose, choose the file, select 5° or 10° and Analyse. The synthetic pattern is not patient data or a simulation. The boxes represent weighted dose percentiles and the Whole box is calculated directly from all samples, not from strip medians. You can export the statistics as CSV.
+
+## Prepare a real patient dose file (experimental)
+
+Run the F# adapter locally on an approved workstation with .NET 8 and NuGet access. The initial package restore uses fo-dicom 5.2.6 and FsToolkit.ErrorHandling 4.18.0. The destination directory must exist. For example:
+
+```powershell
+dotnet fsi scripts/patient-dose/prepare.fsx -- "C:/Anonymised/CT" "C:/Anonymised/RS.dcm" "C:/Anonymised/RD.dcm" BodyTrunc Skin_00_05mm "C:/Anonymised/case01--Skin_00_05mm.csv" --confirmed-accumulated-gy
+```
+
+Only use the final flag when the dose grid is physically calibrated and accumulated for the intended treatment. The tool checks the DICOM physical Gy metadata and frame identity, but cannot prove the dose calibration or number of fields. It reads one conventional axial CT series, requires regular CT spacing and canonical LPS direction cosines, matches contour planes and referenced CT instances, and supports disjoint/keyhole CLOSED_PLANAR contours or explicit CLOSEDPLANAR_XOR contours. Overlapping separately encoded CLOSED_PLANAR polygons fail rather than filling holes silently. Native unsigned 16/32-bit little-endian RTDOSE is supported; nonuniform monotonic dose-frame positions are supported. DoseGridScaling is applied before sampling. The adapter rejects nonmatching spatial frames, unsupported orientation, out-of-grid samples, contours outside the CT field of view, and skin outside the body mask. The source DICOM files are never modified.
+
+Volume weighting in this adapter uses full CT voxels whose centres are inside the contour; subvoxel fractions and contour interpolation between planes are not yet implemented. The first/last contoured planes represent one CT slice spacing each. Dose is trilinearly interpolated at CT voxel centres; no extrapolation outside the outer dose centres is allowed. Compare reconstructed volume, representative coordinates, dose and DVH against Eclipse or an independent viewer before using the output. The command-line adapter and app have not yet been compiled or run against actual DICOM in the implementation environment.
+
+Copy the generated CSV into the server's patient-dose catalogue. Repeat for the selected 5 mm depth layers or anatomical regions. No individual angular strips need to be created in Eclipse.
 
 ## File contract
 
@@ -38,7 +52,7 @@ Delete the 3 mm skin evaluation structure. Construct non-overlapping external de
 - CT and RTSTRUCT import via a supported .NET DICOM library; preserve the original series and spatial frame.
 - Rasterise contour sets (including holes, disconnected contours and XOR), validate masks, replace outside BodyTrunc with air, export derived CT with updated references.
 - Generate patient geometry and six dual-field orientations, record phase-space histories, MU calibration, coordinate transforms and dose-grid metadata; independently validate absolute dose and photon tail.
-- Read RTDOSE (DoseGridScaling, units, frame offsets and orientation), or native TOPAS dose with a verified patient-frame transform. Align skin/body masks to the dose grid, compute slice centres, weight structure occupancy and reject uncovered regions. Export samples in this contract. Validate against analytic fixtures and independent DICOM viewer.
+- Validate the new restricted DICOM adapter with analytic fixtures and an independent DICOM viewer; generalize to oblique geometry and fractional structure occupancy, integrate it into the app and support native TOPAS grids with a verified patient-frame transform.
 - Add patient-specific organ and regional skeletal dose (not active marrow dose), depth-layer DVHs, unwrapped skin heatmap and periodicity analysis.
 - Revisit application boundaries and shared F# libraries before expanding to posture-specific CT deformation. No application split is decided.
 
