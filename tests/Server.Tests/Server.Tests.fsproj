@@ -14,6 +14,7 @@
     <Compile Include="CollectTests.fs" />
     <Compile Include="AnalysisTests.fs" />
     <Compile Include="PatientDoseTests.fs" />
+    <Compile Include="PatientDoseGeometryTests.fs" />
     <Compile Include="DatasetTests.fs" />
     <Compile Include="RunControlTests.fs" />
     <Compile Include="SceneTests.fs" />
