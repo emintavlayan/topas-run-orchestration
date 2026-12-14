@@ -15,7 +15,7 @@ let header = "x_mm,y_mm,z_mm,centre_x_mm,centre_y_mm,volume_mm3,dose_gy"
 let private root (settings: TsebtSettings) = Path.Combine(settings.AppRoot, "patient-dose")
 
 /// Checks whether a directory or file is a symbolic link or reparse point.
-let private linked path = File.GetAttributes(path).HasFlag FileAttributes.ReparsePoint
+let private linked (path: string) = File.GetAttributes(path).HasFlag FileAttributes.ReparsePoint
 
 /// Lists only ordinary CSV files directly inside the patient dose catalogue.
 let list (settings: TsebtSettings) : Result<PatientDoseFile list, string> =

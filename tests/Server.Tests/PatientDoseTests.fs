@@ -45,7 +45,7 @@ let ``Whole volume equals strip volumes and empty strips remain empty`` () =
 [<Fact>]
 let ``Invalid samples cannot silently bias dose statistics`` () =
     let s = sample 0. 0. 1. 2.
-    let other = { sample 90. 0. 1. 2. with CentreXmm = 11. }
+    let other = { (sample 90. 0. 1. 2.) with CentreXmm = 11. }
     for samples in [[|s;s|]; [|s;other|]; [|{s with DoseGy = -1.}|]; [|{s with VolumeMm3 = 0.}|]; [|{s with Xmm = Double.NaN}|]; [||]] do
         Assert.True(Result.isError (analyse "test" 10 samples))
     Assert.True(Result.isError (analyse "test" 7 [|s|]))

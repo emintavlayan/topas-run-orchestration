@@ -19,8 +19,8 @@ type SkinDoseSample = {
 
 /// Checks that the sample has finite coordinates, positive represented volume and nonnegative dose.
 let validSample (sample: SkinDoseSample) =
-    [|sample.Xmm; sample.Ymm; sample.Zmm; sample.CentreXmm; sample.CentreYmm; sample.VolumeMm3; sample.DoseGy|]
-    |> Array.forall Double.IsFinite
+    ([|sample.Xmm; sample.Ymm; sample.Zmm; sample.CentreXmm; sample.CentreYmm; sample.VolumeMm3; sample.DoseGy|]
+     |> Array.forall Double.IsFinite)
     && sample.VolumeMm3 > 0.
     && sample.DoseGy >= 0.
     && (sample.Xmm <> sample.CentreXmm || sample.Ymm <> sample.CentreYmm)
@@ -45,7 +45,7 @@ let private percentile (sorted: SkinDoseSample array) total fraction =
     sorted[index].DoseGy
 
 /// Computes the whole or strip dose distribution without treating unequal voxel volumes equally.
-let statistics (samples: SkinDoseSample array) : Result<PatientDoseStatistics option, string> =
+let private statistics (samples: SkinDoseSample array) : Result<PatientDoseStatistics option, string> =
     if samples.Length = 0 then Ok None
     else result {
         let volume = samples |> Array.sumBy _.VolumeMm3
