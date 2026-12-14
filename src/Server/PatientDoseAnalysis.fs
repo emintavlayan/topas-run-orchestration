@@ -23,6 +23,8 @@ let validSample (sample: SkinDoseSample) =
      |> Array.forall Double.IsFinite)
     && sample.VolumeMm3 > 0.
     && sample.DoseGy >= 0.
+    && Double.IsFinite (sample.Xmm - sample.CentreXmm)
+    && Double.IsFinite (sample.Ymm - sample.CentreYmm)
     && (sample.Xmm <> sample.CentreXmm || sample.Ymm <> sample.CentreYmm)
 
 /// Returns the LPS anatomical angle: anterior 0, left 90, posterior 180, right 270 degrees.

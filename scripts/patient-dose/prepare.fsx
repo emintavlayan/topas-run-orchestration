@@ -36,7 +36,7 @@ let numbers (dataset: DicomDataset) tag = dataset.GetValues<float>(tag)
 let items (dataset: DicomDataset) tag = dataset.GetSequence(tag).Items |> Seq.toList
 
 /// Checks coordinate agreement with an explicit tolerance.
-let near tolerance a b = abs (a-b) <= tolerance
+let near (tolerance: float) (a: float) (b: float) = abs (a-b) <= tolerance
 
 /// Reads only canonical axial orientation; other valid DICOM orientations need a general affine adapter.
 let readPlane (dataset: DicomDataset) = result {
