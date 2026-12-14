@@ -65,6 +65,7 @@ let viewWorkflowNavigation (model: Model) (dispatch: Msg -> unit) =
             topNavButton model.SelectedPage Collect dispatch
             topNavButton model.SelectedPage Import dispatch
             topNavButton model.SelectedPage Analyse dispatch
+            topNavButton model.SelectedPage Patients dispatch
         ]
     ]
 
@@ -136,6 +137,7 @@ let viewPageContent (model: Model) (dispatch: Msg -> unit) =
     | Analyse -> AnalysisViews.View ()
     | RunControl -> RunControlViews.View ()
     | Geometry -> SceneViews.View ()
+    | Patients -> PatientImportViews.View ()
 
 /// Renders the client landing page and selected content.
 let view (model: Model) (dispatch: Msg -> unit) =

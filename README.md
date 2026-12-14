@@ -72,6 +72,10 @@ Keep generated inputs and raw outputs for reproducibility. Collect can run again
 
 [Browse all documentation and technical references →](docs/index.md)
 
+### Patient dosimetry (research prototype)
+
+The **Patients** tab inspects an anonymised CT/RTSTRUCT export from the server filesystem. See [patient import](docs/patient-import.md) for supported geometry, validation and limitations.
+
 ### Geometry inspection
 
 The **Geometry** tab previews generated run inputs in 3D, including geometry ownership, STL components, source frames and scorer volumes. See the [geometry viewer guide](docs/geometry-viewer.md).

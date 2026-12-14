@@ -16,6 +16,7 @@
     <Compile Include="DatasetTests.fs" />
     <Compile Include="RunControlTests.fs" />
     <Compile Include="SceneTests.fs" />
+    <Compile Include="PatientImportTests.fs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />

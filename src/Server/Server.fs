@@ -208,12 +208,25 @@ let topasApi (_: HttpContext) : ITopasApi = {
 /// Creates the remoting web app for TSEBT API endpoints.
 let webApp = Api.make topasApi
 
+/// Exposes patient inspection independently from simulation and curve operations.
+let patientApi (_: HttpContext) : IPatientApi = {
+    listPatientImports = fun () -> async {
+        return loadSettings () |> Result.bind (fun settings -> PatientImport.listFolders settings.AppRoot)
+    }
+    inspectPatientImport = fun caseId -> async {
+        return loadSettings () |> Result.bind (fun settings -> PatientImport.inspect settings.AppRoot caseId)
+    }
+}
+
+/// Creates the independent remoting handler for patient imports.
+let patientWebApp = Api.make patientApi
+
 /// Returns a minimal server status endpoint.
 let healthHandler: HttpHandler = text "Server is running."
 
 /// Creates the Saturn application with only basic middleware and routes.
 let app = application {
-    use_router (choose [ route "/" >=> healthHandler; webApp ])
+    use_router (choose [ route "/" >=> healthHandler; webApp; patientWebApp ])
     memory_cache
     use_static "public"
     use_gzip

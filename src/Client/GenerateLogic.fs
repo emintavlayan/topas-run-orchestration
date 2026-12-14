@@ -200,6 +200,7 @@ let pageLabel (page: Page) : string =
     | Analyse -> "Analyse"
     | RunControl -> "Run Control"
     | Geometry -> "Geometry"
+    | Patients -> "Patients"
 
 /// Returns display text for a wizard step heading.
 let stepLabel (step: GenerateStep) : string =

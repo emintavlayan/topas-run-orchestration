@@ -12,6 +12,7 @@ type Page =
     | Analyse
     | RunControl
     | Geometry
+    | Patients
 
 /// Represents the visual theme selected for the client shell.
 type ThemeName =
