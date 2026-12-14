@@ -55,7 +55,7 @@ let decodeWord encoding (word: uint16) =
     else value
 
 /// Encodes a stored sample into its declared significant bits in a 16-bit word.
-let private encodeWord encoding stored =
+let private encodeWord stored =
     // Sign-extend negative stored values into unused high bits for native signed readers.
     uint16 (stored &&& 0xFFFF)
 
@@ -63,7 +63,7 @@ let private encodeWord encoding stored =
 let maskFrame encoding preparation (inside: bool array) (original: byte array) : Result<MaskedFrame, string> = result {
     do! Result.requireTrue "CT frame length differs from mask dimensions." (
         inside.Length > 0 && int64 original.Length = 2L * int64 inside.Length)
-    let! air = storedValue encoding -1000.
+    let! air = storedValue encoding (-1000.)
     let! water =
         match preparation with
         | PreserveInsideBody -> Ok None
@@ -79,7 +79,7 @@ let maskFrame encoding preparation (inside: bool array) (original: byte array) :
         match replacement with
         | None -> ()
         | Some stored ->
-            let word = encodeWord encoding stored
+            let word = encodeWord stored
             bytes[2*i] <- byte (word &&& 0xFFus)
             bytes[2*i+1] <- byte (word >>> 8)
     return { Bytes = bytes; InsideCount = retained; OutsideCount = inside.Length - retained }

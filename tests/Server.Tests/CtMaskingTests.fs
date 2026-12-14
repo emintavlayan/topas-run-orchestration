@@ -38,8 +38,8 @@ let ``Signed pixels and rescale are handled without silent clipping`` () =
     Assert.Equal<byte>(bytes [|64536us;4095us|],frame.Bytes)
     Assert.Equal(-1000,decodeWord signed 64536us)
     Assert.Equal(-1000,decodeWord signed 3096us)
-    Assert.True(Result.isError(storedValue {unsignedCt with Slope=7.} -1000.))
-    Assert.True(Result.isError(storedValue {unsignedCt with Intercept=0.} -1000.))
+    Assert.True(Result.isError(storedValue {unsignedCt with Slope=7.} (-1000.)))
+    Assert.True(Result.isError(storedValue {unsignedCt with Intercept=0.} (-1000.)))
     Assert.True(Result.isError(maskFrame unsignedCt PreserveInsideBody [|true|] [||]))
 
 /// Checks original CT padding is never treated as measured body tissue.

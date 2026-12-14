@@ -67,6 +67,7 @@ let validateStructureSet (ct: CtSeries) (dataset: DicomDataset) = result {
         imageReferences |> Seq.forall (fun child ->
             child.Contains DicomTag.ReferencedSOPInstanceUID
             && instances.Contains(text child DicomTag.ReferencedSOPInstanceUID)))
+    return ()
 }
 
 /// Updates references to the original CT while retaining the same patient coordinate system.
@@ -103,7 +104,7 @@ let readEncoding (dataset: DicomDataset) = result {
         Slope = dataset.GetSingleValue<float>(DicomTag.RescaleSlope)
         Intercept = dataset.GetSingleValue<float>(DicomTag.RescaleIntercept)
     }
-    let! _ = storedValue encoding -1000.
+    let! _ = storedValue encoding (-1000.)
     return encoding, pixels.GetFrame(0).Data
 }
 
