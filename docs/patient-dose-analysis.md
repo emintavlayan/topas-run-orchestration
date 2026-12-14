@@ -6,6 +6,20 @@ The Analyse page retains the existing curve workflow and adds Patient dose. The 
 
 Copy `examples/patient-dose/synthetic-skin.csv` into `patient-dose/` under the configured Tsebt AppRoot (create the directory if needed). Open Analyse → Patient dose, choose the file, select 5° or 10° and Analyse. The synthetic pattern is not patient data or a simulation. The boxes represent weighted dose percentiles and the Whole box is calculated directly from all samples, not from strip medians. You can export the statistics as CSV.
 
+## Prepare the CT for TOPAS (experimental)
+
+Export one anonymised conventional axial CT series to its own directory, and export the corresponding RTSTRUCT separately. The selected BodyTrunc must contain contours on each CT plane between its first and last contoured planes.
+
+```powershell
+dotnet fsi scripts/patient-dose/prepare-ct.fsx -- "C:/Anonymised/CT" "C:/Anonymised/RS.dcm" BodyTrunc heterogeneous "C:/Anonymised/topas-heterogeneous"
+```
+
+The output must not already exist. It contains a `dicom/` directory with the derived CT slices and derived RTSTRUCT together, plus `manifest.json` outside the DICOM directory. Original files are read-only. Inside BodyTrunc, stored pixel bytes and original HU rescale are preserved; outside, exactly -1000 HU is encoded using each slice's original rescale. The `zero-hu` mode sets retained voxels to 0 HU for a geometry-controlled comparison. Whether that represents water depends on TOPAS's HU-to-material converter; it is not a guarantee of pure water material.
+
+The script preserves the original spatial frame, voxel dimensions and positions, creates new CT and RTSTRUCT series/instance UIDs, updates references to the CT, and reopens the derived files to verify pixel bytes, grid and selected contours. It fails on unsupported orientations, nonnative pixel encoding, missing internal body contour planes, contour ambiguity, retained pixel padding or unrepresentable target HU. The manifest includes per-plane retained/removed voxel counts and estimated retained volume. The mask is based on voxel centres; no fractional volume or contour interpolation is performed.
+
+Open the derived CT in an independent DICOM viewer and check anatomy, air outside the mask, retained HU, contours and volume. The output DICOM directory is intended for TOPAS TsDicomPatient after independent validation of its placement and HU-to-material mapping. No patient rotation, source placement or beam/dose calculation is generated yet.
+
 ## Prepare a real patient dose file (experimental)
 
 Run the F# adapter locally on an approved workstation with .NET 8 and NuGet access. The initial package restore uses fo-dicom 5.2.6 and FsToolkit.ErrorHandling 4.18.0. The destination directory must exist. For example:
@@ -50,7 +64,7 @@ Delete the 3 mm skin evaluation structure. Construct non-overlapping external de
 ## Next implementation stages
 
 - CT and RTSTRUCT import via a supported .NET DICOM library; preserve the original series and spatial frame.
-- Rasterise contour sets (including holes, disconnected contours and XOR), validate masks, replace outside BodyTrunc with air, export derived CT with updated references.
+- Validate the new BodyTrunc CT masking script against real exports; integrate it into Import and generalize unsupported contour topology/geometry as needed.
 - Generate patient geometry and six dual-field orientations, record phase-space histories, MU calibration, coordinate transforms and dose-grid metadata; independently validate absolute dose and photon tail.
 - Validate the new restricted DICOM adapter with analytic fixtures and an independent DICOM viewer; generalize to oblique geometry and fractional structure occupancy, integrate it into the app and support native TOPAS grids with a verified patient-frame transform.
 - Add patient-specific organ and regional skeletal dose (not active marrow dose), depth-layer DVHs, unwrapped skin heatmap and periodicity analysis.
