@@ -35,7 +35,8 @@ let ``Zero HU comparison and empty planes preserve the CT encoding`` () =
 let ``Signed pixels and rescale are handled without silent clipping`` () =
     let signed = { BitsStored = 12; Signed = true; Slope = 1.; Intercept = 0. }
     let frame = assertOk (maskFrame signed PreserveInsideBody [|false;true|] (bytes [|0us;4095us|]))
-    Assert.Equal<byte>(bytes [|3096us;4095us|],frame.Bytes)
+    Assert.Equal<byte>(bytes [|64536us;4095us|],frame.Bytes)
+    Assert.Equal(-1000,decodeWord signed 64536us)
     Assert.Equal(-1000,decodeWord signed 3096us)
     Assert.True(Result.isError(storedValue {unsignedCt with Slope=7.} -1000.))
     Assert.True(Result.isError(storedValue {unsignedCt with Intercept=0.} -1000.))

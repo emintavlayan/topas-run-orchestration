@@ -56,7 +56,8 @@ let decodeWord encoding (word: uint16) =
 
 /// Encodes a stored sample into its declared significant bits in a 16-bit word.
 let private encodeWord encoding stored =
-    uint16 (stored &&& ((1 <<< encoding.BitsStored) - 1))
+    // Sign-extend negative stored values into unused high bits for native signed readers.
+    uint16 (stored &&& 0xFFFF)
 
 /// Preserves retained original pixel bytes or assigns 0 HU; outside voxels receive exactly -1000 HU.
 let maskFrame encoding preparation (inside: bool array) (original: byte array) : Result<MaskedFrame, string> = result {

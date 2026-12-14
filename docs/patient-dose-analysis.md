@@ -6,6 +6,16 @@ The Analyse page retains the existing curve workflow and adds Patient dose. The 
 
 Copy `examples/patient-dose/synthetic-skin.csv` into `patient-dose/` under the configured Tsebt AppRoot (create the directory if needed). Open Analyse → Patient dose, choose the file, select 5° or 10° and Analyse. The synthetic pattern is not patient data or a simulation. The boxes represent weighted dose percentiles and the Whole box is calculated directly from all samples, not from strip medians. You can export the statistics as CSV.
 
+## Test the DICOM pipeline without any patient
+
+From the repository root, run:
+
+```powershell
+dotnet fsi scripts/patient-dose/smoke-test.fsx
+```
+
+This creates temporary synthetic CT, RTSTRUCT and RTDOSE objects, prepares both derived CT models, and checks every output pixel against the analytical expectation. It also checks the rewritten CT series reference, generates 48 skin-shell samples and verifies their volume (96 mm³), every individual dose and mean dose (2.12 Gy). No patient data is used. It is an executable test fixture, not a clinical TSEBT simulation. The script deletes its temporary files when finished. To retain a fixture for independent viewer checks, use `dotnet fsi scripts/patient-dose/synthetic-fixture.fsx -- <new-folder>`.
+
 ## Prepare the CT for TOPAS (experimental)
 
 Export one anonymised conventional axial CT series to its own directory, and export the corresponding RTSTRUCT separately. The selected BodyTrunc must contain contours on each CT plane between its first and last contoured planes.
