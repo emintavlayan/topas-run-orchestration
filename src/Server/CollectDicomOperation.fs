@@ -186,6 +186,11 @@ let private sha256 (path: string) =
 let private capture (run: Run) : Result<Source * string,string> = result {
     let status = inspectRun run
     do! Result.requireTrue (run.RunId + ": " + status.Status) status.Ready
+    let logHash = sha256 (logPath run)
+    let log = File.ReadAllText(logPath run)
+    do! Result.requireTrue "TOPAS log changed while reading." (sha256 (logPath run) = logHash)
+    do! CollectPreflight.classifyLogHealth log
+    do! Result.requireTrue "TOPAS failure reported." (CollectPreflight.extractTopasFailureMessage log |> Option.isNone)
     let inputHash = sha256 run.InputPath
     let input = File.ReadAllText run.InputPath
     do! Result.requireTrue "Generated input changed while reading." (sha256 run.InputPath = inputHash)
@@ -193,7 +198,7 @@ let private capture (run: Run) : Result<Source * string,string> = result {
     return ({
         RunId=run.RunId; PhaseSpaceIndex=run.PhaseSpaceIndex; PhaseSpaceFile=run.PhaseSpaceFile
         NodeDigit=run.NodeDigit; Seed=run.Seed; InputPath=run.InputPath; InputSha256=inputHash
-        LogPath=logPath run; LogSha256=sha256 (logPath run)
+        LogPath=logPath run; LogSha256=logHash
         DosePath=dosePath run; DoseSha256=sha256 (dosePath run)
     },canonical)
 }

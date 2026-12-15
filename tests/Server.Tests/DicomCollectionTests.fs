@@ -1,0 +1,264 @@
+module Server.Tests.DicomCollectionTests
+
+open System
+open System.IO
+open System.Globalization
+open FellowOakDicom
+open FellowOakDicom.Imaging
+open FellowOakDicom.IO.Buffer
+open Microsoft.Data.Sqlite
+open Xunit
+open Shared
+open Server.Tests.TestHelpers
+
+/// Represents synthetic identifiers shared by related fixture instances.
+type private Identity = { Study: string; Frame: string; Series: string }
+
+/// Generates a synthetic DICOM identity without patient data.
+let private uid () = DicomUID.Generate().UID
+
+/// Generates a synthetic study, frame and series.
+let private identity () = { Study=uid (); Frame=uid (); Series=uid () }
+
+/// Writes a DICOM string element.
+let private put (dataset: DicomDataset) tag (value:string) =
+    dataset.AddOrUpdate<string>(tag,value) |> ignore
+
+/// Writes a DICOM sequence element.
+let private sequence (dataset: DicomDataset) tag (children: DicomDataset array) =
+    dataset.AddOrUpdate(DicomSequence(tag,children)) |> ignore
+
+/// Creates one synthetic instance in the specified study and spatial frame.
+let private instance (id: Identity) sopClass modality sop =
+    let d = DicomDataset()
+    put d DicomTag.PatientID "SYNTHETIC"
+    put d DicomTag.PatientName "SYNTHETIC^TEST"
+    put d DicomTag.StudyInstanceUID id.Study
+    put d DicomTag.FrameOfReferenceUID id.Frame
+    put d DicomTag.SeriesInstanceUID id.Series
+    put d DicomTag.SOPClassUID sopClass
+    put d DicomTag.SOPInstanceUID sop
+    put d DicomTag.Modality modality
+    d
+
+/// Writes a two-frame native TOPAS-style dose with an independently specified integer scale.
+let private writeDose (path:string) (id: Identity) sop (originX:float) (scale:float) (bits:int) (values: uint32 array) =
+    let d = instance id "1.2.840.10008.5.1.4.1.1.481.2" "RTDOSE" sop
+    put d DicomTag.DoseUnits "GY"
+    put d DicomTag.DoseGridScaling (scale.ToString("G9",CultureInfo.InvariantCulture))
+    put d DicomTag.PhotometricInterpretation "MONOCHROME2"
+    d.AddOrUpdate<float>(DicomTag.ImagePositionPatient,[|originX;0.;-5.|]) |> ignore
+    d.AddOrUpdate<float>(DicomTag.ImageOrientationPatient,[|1.;0.;0.;0.;1.;0.|]) |> ignore
+    d.AddOrUpdate<float>(DicomTag.PixelSpacing,[|5.;5.|]) |> ignore
+    d.AddOrUpdate<float>(DicomTag.GridFrameOffsetVector,[|0.;5.|]) |> ignore
+    d.AddOrUpdate<uint16>(DicomTag.Rows,2us) |> ignore
+    d.AddOrUpdate<uint16>(DicomTag.Columns,2us) |> ignore
+    d.AddOrUpdate<uint16>(DicomTag.SamplesPerPixel,1us) |> ignore
+    d.AddOrUpdate<uint16>(DicomTag.BitsAllocated,uint16 bits) |> ignore
+    d.AddOrUpdate<uint16>(DicomTag.BitsStored,uint16 bits) |> ignore
+    d.AddOrUpdate<uint16>(DicomTag.HighBit,uint16(bits-1)) |> ignore
+    d.AddOrUpdate<uint16>(DicomTag.PixelRepresentation,0us) |> ignore
+    let pixels = DicomPixelData.Create(d,true)
+    for frame in 0..1 do
+        let bytes =
+            values[frame*4..frame*4+3]
+            |> Array.collect (fun word ->
+                if bits=16 then BitConverter.GetBytes(uint16 word)
+                else BitConverter.GetBytes word)
+        pixels.AddFrame(MemoryByteBuffer(bytes))
+    DicomFile(d).Save(path)
+
+/// Runs a test in a disposable synthetic-only directory.
+let private withFolder test =
+    let folder = Path.Combine(Path.GetTempPath(),"topas-dicom-test-"+Guid.NewGuid().ToString("N"))
+    Directory.CreateDirectory folder |> ignore
+    try test folder
+    finally cleanupTestDirectory folder
+
+/// Checks two numerical values against an explicit error tolerance.
+let private close expected actual tolerance =
+    Assert.True(abs(expected-actual) <= tolerance,sprintf "Expected %.17g, obtained %.17g" expected actual)
+
+/// Tests independent scaling, mixed bit depths and new UID round-trip.
+[<Fact>]
+let rawMergeRoundTrip () =
+    withFolder (fun folder ->
+        let id = identity ()
+        let a,b = Path.Combine(folder,"a.dcm"),Path.Combine(folder,"b.dcm")
+        let output = Path.Combine(folder,"sum.dcm")
+        let sopA,sopB = uid (),uid ()
+        writeDose a id sopA 0. 0.001 16 [|0u;1200u;10u;30u;5u;7u;2u;4u|]
+        writeDose b id sopB 0. 0.0004 32 [|0u;2000u;50u;25u;10u;5u;10u;3u|]
+        let sum = assertOk (RawDose.merge [b;a])
+        let expected = [|0.;2.;0.03;0.04;0.009;0.009;0.006;0.0052|]
+        Array.iter2 (fun x y -> close x y 1e-12) expected sum.ValuesGy
+        assertOk (RawDose.writeRaw a output sum)
+        let decoded = assertOk (RawDose.read output)
+        Array.iter2 (fun x y -> close x y 1e-8) expected decoded.ValuesGy
+        Assert.NotEqual(sopA,decoded.InstanceUid)
+        Assert.NotEqual(sopB,decoded.InstanceUid)
+        let file = DicomFile.Open output
+        Assert.Equal(decoded.InstanceUid,file.FileMetaInfo.MediaStorageSOPInstanceUID.UID)
+        Assert.Equal(32us,file.Dataset.GetSingleValue<uint16>(DicomTag.BitsAllocated))
+        Assert.False(file.Dataset.Contains DicomTag.ReferencedRTPlanSequence)
+        Assert.False(file.Dataset.Contains DicomTag.DoseSummationType)
+        Assert.True(file.Dataset.GetSingleValue<string>(DicomTag.DoseGridScaling).Length <= 16)
+        assertError (RawDose.writeRaw a output sum) |> ignore
+        Assert.Equal(sopA,(assertOk(RawDose.read a)).InstanceUid))
+
+/// Tests duplicate inputs and incompatible spatial identities.
+[<Fact>]
+let incompatibleDoseRejected () =
+    withFolder (fun folder ->
+        let id = identity ()
+        let a,b,c,d = Path.Combine(folder,"a.dcm"),Path.Combine(folder,"b.dcm"),Path.Combine(folder,"c.dcm"),Path.Combine(folder,"d.dcm")
+        let sop = uid ()
+        let values = Array.create 8 10u
+        writeDose a id sop 0. 1. 16 values
+        writeDose b id sop 0. 2. 16 values
+        writeDose c id (uid ()) 0.5 1. 16 values
+        writeDose d {id with Frame=uid ()} (uid ()) 0. 1. 16 values
+        assertError (RawDose.merge []) |> ignore
+        assertError (RawDose.merge [a;a]) |> ignore
+        assertError (RawDose.merge [a;b]) |> ignore
+        assertError (RawDose.merge [a;c]) |> ignore
+        assertError (RawDose.merge [a;d]) |> ignore
+        Assert.Equal(8,(assertOk(RawDose.merge [a])).ValuesGy.Length))
+
+/// Tests a zero-dose grid without dividing by the maximum.
+[<Fact>]
+let zeroDoseRoundTrip () =
+    withFolder (fun folder ->
+        let path = Path.Combine(folder,"zero.dcm")
+        let output = Path.Combine(folder,"sum.dcm")
+        writeDose path (identity ()) (uid ()) 0. 1. 32 (Array.zeroCreate<uint32> 8)
+        let sum = assertOk (RawDose.merge [path])
+        assertOk (RawDose.writeRaw path output sum)
+        Assert.True((assertOk(RawDose.read output)).ValuesGy |> Array.forall ((=) 0.)))
+
+/// Tests refusal of clinical plan dose and truncated native pixel data.
+[<Fact>]
+let nonRawOrTruncatedDoseRejected () =
+    withFolder (fun folder ->
+        let path = Path.Combine(folder,"native.dcm")
+        let planDose = Path.Combine(folder,"plan.dcm")
+        let truncated = Path.Combine(folder,"truncated.dcm")
+        writeDose path (identity ()) (uid ()) 0. 1. 32 (Array.create 8 100u)
+        let file = DicomFile.Open path
+        put file.Dataset DicomTag.DoseSummationType "PLAN"
+        file.Save planDose
+        assertError (RawDose.read planDose) |> ignore
+        let bytes = File.ReadAllBytes path
+        File.WriteAllBytes(truncated,bytes[0..bytes.Length-9])
+        assertError (RawDose.read truncated) |> ignore)
+
+/// Creates an explicit synthetic SOP reference.
+let private reference sopClass sop =
+    let d = DicomDataset()
+    put d DicomTag.ReferencedSOPClassUID sopClass
+    put d DicomTag.ReferencedSOPInstanceUID sop
+    d
+
+/// Tests missing CT, wrong structure and approved plan references.
+[<Fact>]
+let eclipseReferenceValidation () =
+    let id = identity ()
+    let ctClass,rsClass,rpClass = "1.2.840.10008.5.1.4.1.1.2","1.2.840.10008.5.1.4.1.1.481.3","1.2.840.10008.5.1.4.1.1.481.5"
+    let ctA,ctB,ctC = uid (),uid (),uid ()
+    let ct = [instance id ctClass "CT" ctA;instance id ctClass "CT" ctB]
+    let rsUid,rpUid = uid (),uid ()
+    let rs = instance {id with Series=uid ()} rsClass "RTSTRUCT" rsUid
+    let rp = instance {id with Series=uid ()} rpClass "RTPLAN" rpUid
+    let frame,study,series = DicomDataset(),DicomDataset(),DicomDataset()
+    put frame DicomTag.FrameOfReferenceUID id.Frame
+    put series DicomTag.SeriesInstanceUID id.Series
+    sequence series DicomTag.ContourImageSequence [|reference ctClass ctA;reference ctClass ctB|]
+    sequence study DicomTag.RTReferencedSeriesSequence [|series|]
+    sequence frame DicomTag.RTReferencedStudySequence [|study|]
+    sequence rs DicomTag.ReferencedFrameOfReferenceSequence [|frame|]
+    sequence rs DicomTag.ROIContourSequence [||]
+    put rp DicomTag.ApprovalStatus "UNAPPROVED"
+    put rp DicomTag.RTPlanGeometry "PATIENT"
+    sequence rp DicomTag.ReferencedStructureSetSequence [|reference rsClass rsUid|]
+    let chain = assertOk (EclipseReferences.validate ct rs rp)
+    Assert.Equal(rpUid,chain.PlanUid)
+    sequence series DicomTag.ContourImageSequence [|reference ctClass ctA;reference ctClass ctC|]
+    assertError (EclipseReferences.validate ct rs rp) |> ignore
+    sequence series DicomTag.ContourImageSequence [|reference ctClass ctA;reference ctClass ctB|]
+    sequence rp DicomTag.ReferencedStructureSetSequence [|reference rsClass (uid ())|]
+    assertError (EclipseReferences.validate ct rs rp) |> ignore
+    sequence rp DicomTag.ReferencedStructureSetSequence [|reference rsClass rsUid|]
+    put rp DicomTag.ApprovalStatus "APPROVED"
+    assertError (EclipseReferences.validate ct rs rp) |> ignore
+
+/// Constructs a generated input using the existing patient-dose template contract.
+let private input (seed:string) (output:string) =
+    String.concat "\n" [
+        "i:Ts/Seed = "+seed
+        "s:So/Beam/PhaseSpaceFileName = \"ps.IAEAphsp\""
+        "s:Sc/PatientDose/Quantity = \"DoseToMedium\""
+        "s:Sc/PatientDose/Component = \"Patient/RTDoseGrid\""
+        "s:Sc/PatientDose/ReferencedDicomPatient = \"Patient\""
+        "sv:Sc/PatientDose/Report = 1 \"Sum\""
+        "s:Sc/PatientDose/OutputType = \"DICOM\""
+        "s:Sc/PatientDose/OutputFile = \""+output+"_patientdose\""
+    ]
+
+/// Represents a synthetic successful TOPAS timing footer.
+let private footer =
+    "Elapsed times:\nParameter Reading: 1\nInitialization: 2\nExecution: 3\nFinalization: 4\nTotal: 10\n"
+
+/// Tests end-to-end registered partial collection and immutable snapshots.
+[<Fact>]
+let registeredPartialCollection () =
+    withFolder (fun root ->
+        let settings = buildSettings root
+        assertOk (Bootstrap.ensureRootFolders settings) |> ignore
+        assertOk (SqliteInit.initialize settings) |> ignore
+        let seedBase = "1001"
+        /// Creates one registered synthetic run input.
+        let makeRow node =
+            let seed = seedBase+node
+            let run = GeneratePlanning.buildRunId "01" seed
+            let inputPath = GeneratePlanning.buildInputFilePath settings seedBase seed "01"
+            let output = GeneratePlanning.buildOutputFilePath settings seedBase run
+            Directory.CreateDirectory(Path.GetDirectoryName inputPath) |> ignore
+            Directory.CreateDirectory(Path.GetDirectoryName output) |> ignore
+            File.WriteAllText(inputPath,input seed output)
+            run,"01",node,inputPath,output
+        let a,b = makeRow "1",makeRow "2"
+        let runA,_,_,_,outA = a
+        let runB,_,_,inputB,outB = b
+        let cs = SqliteConnectionStringBuilder()
+        cs.DataSource <- Path.Combine(root,"database","app.db")
+        do
+            use conn = new SqliteConnection(cs.ConnectionString)
+            conn.Open()
+            seedGeneratedBatch conn seedBase [a;b]
+        let id = identity ()
+        writeDose (outA+"_patientdose.dcm") id (uid ()) 0. 0.01 16 (Array.create 8 100u)
+        File.WriteAllText(outA+".log",footer)
+        let preview = assertOk (CollectDicomOperation.preview settings seedBase)
+        let ready = preview.Runs |> List.filter _.Ready |> List.map _.RunId
+        Assert.Equal<string list>([runA],ready)
+        let request = {
+            SeedBase=seedBase; RunIds=ready; RequireComplete=false; ConfirmUnchangedInputs=true
+        }
+        assertError (CollectDicomOperation.collect settings {request with RequireComplete=true}) |> ignore
+        assertError (CollectDicomOperation.collect settings {request with ConfirmUnchangedInputs=false}) |> ignore
+        writeDose (outB+"_patientdose.dcm") id (uid ()) 0. 0.02 32 (Array.create 8 100u)
+        File.WriteAllText(outB+".log",footer)
+        let partial = assertOk (CollectDicomOperation.collect settings request)
+        Assert.Equal(1,partial.CollectedRunCount)
+        Assert.Equal(2,partial.ExpectedRunCount)
+        close 1. partial.MaximumRawGy 1e-12
+        Assert.True(File.Exists partial.ManifestPath)
+        let fullRequest = {request with RunIds=[runA;runB]; RequireComplete=true}
+        let full = assertOk (CollectDicomOperation.collect settings fullRequest)
+        Assert.Equal(2,full.CollectedRunCount)
+        close 3. full.MaximumRawGy 1e-12
+        Assert.NotEqual(partial.OutputFolder,full.OutputFolder)
+        Assert.True(File.Exists partial.DosePath)
+        assertError (CollectDicomOperation.collect settings {request with RunIds=[runA;runA]}) |> ignore
+        File.AppendAllText(inputB,"\nd:Ge/Patient/RotZ = 10 deg")
+        assertError (CollectDicomOperation.collect settings fullRequest) |> ignore)

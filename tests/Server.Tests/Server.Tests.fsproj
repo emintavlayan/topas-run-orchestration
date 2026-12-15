@@ -12,6 +12,7 @@
     <Compile Include="GenerateTests.fs" />
     <Compile Include="RunTests.fs" />
     <Compile Include="CollectTests.fs" />
+    <Compile Include="DicomCollectionTests.fs" />
     <Compile Include="AnalysisTests.fs" />
     <Compile Include="PatientDoseTests.fs" />
     <Compile Include="PatientDoseGeometryTests.fs" />

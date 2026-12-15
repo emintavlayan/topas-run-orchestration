@@ -57,7 +57,9 @@ let compatible (a: Volume) (b: Volume) =
 let read (path: string) : Result<Volume,string> =
     try
         result {
-            let dataset = (DicomFile.Open path).Dataset
+            let file = DicomFile.Open(path,FileReadOption.ReadAll)
+            do! Result.requireTrue "Incomplete DICOM file." (not file.IsPartial)
+            let dataset = file.Dataset
             do! Result.requireTrue "Expected RT Dose Storage in Gy." (
                 text dataset DicomTag.Modality = "RTDOSE"
                 && text dataset DicomTag.SOPClassUID = "1.2.840.10008.5.1.4.1.1.481.2"
@@ -105,6 +107,9 @@ let read (path: string) : Result<Volume,string> =
             do! Result.requireTrue "Dose frame positions must be finite and strictly monotonic." (
                 Array.forall Double.IsFinite z
                 && (Array.forall (fun (a,b) -> a < b) pairs || Array.forall (fun (a,b) -> a > b) pairs))
+            let pixelElement = dataset.GetDicomItem<DicomElement>(DicomTag.PixelData)
+            do! Result.requireTrue "Pixel Data length differs from the declared dose dimensions." (
+                int64 pixelElement.Buffer.Size = total*int64(bits/8))
             let scale = dataset.GetSingleValue<float>(DicomTag.DoseGridScaling)
             do! Result.requireTrue "DoseGridScaling must be finite and positive." (Double.IsFinite scale && scale > 0.)
             let patient = text dataset DicomTag.PatientID
@@ -183,7 +188,7 @@ let writeRaw (templatePath: string) (outputPath: string) (volume: Volume) : Resu
             dataset.AddOrUpdate<string>(DicomTag.DoseType,"PHYSICAL") |> ignore
             dataset.AddOrUpdate<string>(DicomTag.DoseGridScaling,scaling) |> ignore
             dataset.AddOrUpdate<string>(DicomTag.SeriesDescription,"TOPAS raw history sum - research only") |> ignore
-            dataset.AddOrUpdate<string>(DicomTag.DoseComment,"Uncalibrated TOPAS history sum. Not a treatment dose or Eclipse plan export.") |> ignore
+            dataset.AddOrUpdate<string>(DicomTag.DoseComment,"Raw TOPAS sum; research only; not calibrated or plan dose.") |> ignore
             for tag in [DicomTag.PixelData; DicomTag.NumberOfFrames; DicomTag.WindowCenter; DicomTag.WindowWidth; DicomTag.RescaleType; DicomTag.RescaleSlope; DicomTag.RescaleIntercept] do
                 dataset.Remove tag |> ignore
             dataset.AddOrUpdate<uint16>(DicomTag.BitsAllocated,32us) |> ignore
