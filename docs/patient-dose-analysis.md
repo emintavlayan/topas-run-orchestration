@@ -81,3 +81,22 @@ Delete the 3 mm skin evaluation structure. Construct non-overlapping external de
 - Revisit application boundaries and shared F# libraries before expanding to posture-specific CT deformation. No application split is decided.
 
 The foundation is investigational and does not constitute a clinical treatment planning system.
+
+
+## Workshop Eclipse export contract
+
+Keep BODY and BodyTrunc. Torso means chest, abdomen and pelvis together; exclude the shoulder/axillary transition from evaluation, not necessarily transport. Use shells derived from the original external surface, then intersect with the retained regional anatomy. The eight evaluation names are Head_00_05mm, Head_05_10mm, Head_10_15mm, Head_15_20mm, Torso_00_05mm, Torso_05_10mm, Torso_10_15mm, Torso_15_20mm. Export one anonymised CT series and matching RTSTRUCT, without exporting a treatment plan or dose yet.
+
+```powershell
+dotnet fsi scripts/patient-dose/inspect.fsx -- "C:/Anonymised/CT" "C:/Anonymised/RS.dcm"
+```
+
+This checks named structure availability and rasterised volume, but does not establish depth, mutual exclusion or anatomical suitability. Verify these in Eclipse. Include already delineated organs and optional skeletal ROIs. Do not interpret whole-bone dose as active red marrow dose.
+
+After a physically calibrated, accumulated RTDOSE is available:
+
+```powershell
+dotnet fsi scripts/patient-dose/organ-dose.fsx -- "C:/Anonymised/CT" "C:/Anonymised/RS.dcm" "C:/Anonymised/RD.dcm" BodyTrunc "C:/Anonymised/organ-summary.csv" --confirmed-accumulated-gy Heart Liver Sternum
+```
+
+ROI names must exactly match the export. The script calculates volume-weighted mean, minimum, maximum and D98/D95/D50/D2 in Gy. It rejects structures extending outside retained anatomy or the dose grid rather than silently reporting partial-organ metrics. No prescription normalization is applied. These are exploratory voxel-centre dose-to-medium summaries, not validated clinical DVHs. Compilation and execution remain pending.

@@ -36,6 +36,7 @@
     <Compile Include="SceneOperation.fs" />
     <Compile Include="PatientDoseGeometry.fs" />
     <Compile Include="CtMasking.fs" />
+    <Compile Include="VolumeDose.fs" />
     <Compile Include="PatientDoseAnalysis.fs" />
     <Compile Include="PatientDoseOperation.fs" />
     <Compile Include="Server.fs" />
