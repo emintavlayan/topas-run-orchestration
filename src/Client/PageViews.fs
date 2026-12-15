@@ -131,7 +131,14 @@ let viewPageContent (model: Model) (dispatch: Msg -> unit) =
             | _ -> None
 
         viewRunPage appRoot model.Run dispatch
-    | Collect -> viewCollectPage model.Collect dispatch
+    | Collect ->
+        Html.div [
+            prop.className "space-y-4"
+            prop.children [
+                DicomCollectViews.View ()
+                viewCollectPage model.Collect dispatch
+            ]
+        ]
     | Import -> ImportViews.View ()
     | Analyse -> PatientDoseViews.AnalysePage ()
     | RunControl -> RunControlViews.View ()

@@ -29,6 +29,7 @@
     <Compile Include="DatasetStore.fs" />
     <Compile Include="DatasetOperation.fs" />
     <Compile Include="CollectOperation.fs" />
+    <Compile Include="CollectDicomOperation.fs" />
     <Compile Include="SqliteInit.fs" />
     <Compile Include="RunControlOperation.fs" />
     <Compile Include="TopasScene.fs" />
@@ -46,6 +47,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Shared\Shared.fsproj" />
+    <ProjectReference Include="..\Dicom\Dicom.fsproj" />
   </ItemGroup>
   <Import Project="..\..\.paket\Paket.Restore.targets" />
 </Project>

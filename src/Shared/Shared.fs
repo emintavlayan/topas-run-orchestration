@@ -424,7 +424,42 @@ type RunControlOverview = {
     Warnings: string list
 }
 
+/// Represents one generated run's eligibility for raw DICOM collection.
+type DicomCollectRun = {
+    RunId: string
+    PhaseSpaceIndex: string
+    NodeDigit: string
+    Ready: bool
+    Status: string
+}
+
+/// Represents a snapshot of completion checks, before decoding the dose files.
+type DicomCollectPreview = {
+    SeedBase: string
+    Runs: DicomCollectRun list
+}
+
+/// Represents an explicit selection of completed raw patient-dose simulations.
+type DicomCollectRequest = {
+    SeedBase: string
+    RunIds: string list
+    RequireComplete: bool
+    ConfirmUnchangedInputs: bool
+}
+
+/// Represents the saved raw dose snapshot, not an Eclipse treatment dose.
+type DicomCollectResult = {
+    OutputFolder: string
+    DosePath: string
+    ManifestPath: string
+    CollectedRunCount: int
+    ExpectedRunCount: int
+    MaximumRawGy: float
+}
+
 type ITopasApi = {
+    previewDicomCollect: string -> Async<Result<DicomCollectPreview,string>>
+    collectDicomDose: DicomCollectRequest -> Async<Result<DicomCollectResult,string>>
     listPatientDoseFiles: unit -> Async<Result<PatientDoseFile list, string>>
     analysePatientDose: PatientDoseRequest -> Async<Result<PatientDoseResult, string>>
     listSceneInputs: unit -> Async<Result<SceneInput list,string>>
