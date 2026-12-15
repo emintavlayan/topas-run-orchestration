@@ -5,6 +5,8 @@
   <ItemGroup>
     <Compile Include="RawDose.fs" />
     <Compile Include="EclipseReferences.fs" />
+    <Compile Include="EclipseDataset.fs" />
+    <Compile Include="EclipseExport.fs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="fo-dicom" Version="5.2.6" />

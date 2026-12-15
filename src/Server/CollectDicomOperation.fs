@@ -267,6 +267,7 @@ let collect (settings: TsebtSettings) (request: DicomCollectRequest) : Result<Di
                 File.WriteAllText(manifest,JsonSerializer.Serialize(details,JsonSerializerOptions(WriteIndented=true)))
                 Directory.Move(staging,destination)
                 return {
+                    SeedBase=request.SeedBase; CollectionId=name
                     OutputFolder=destination; DosePath=Path.Combine(destination,"dose_sum_raw.dcm")
                     ManifestPath=Path.Combine(destination,"manifest.json")
                     CollectedRunCount=sources.Length; ExpectedRunCount=all.Length; MaximumRawGy=maximum

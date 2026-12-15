@@ -449,6 +449,8 @@ type DicomCollectRequest = {
 
 /// Represents the saved raw dose snapshot, not an Eclipse treatment dose.
 type DicomCollectResult = {
+    SeedBase: string
+    CollectionId: string
     OutputFolder: string
     DosePath: string
     ManifestPath: string
@@ -457,7 +459,35 @@ type DicomCollectResult = {
     MaximumRawGy: float
 }
 
+/// Represents a validated server-staged original patient export without exposing patient UIDs.
+type EclipseCaseInfo = {
+    CaseId: string
+    CtSliceCount: int
+    CtSpacingMm: float
+    PlanLabel: string
+    RoiNames: string list
+    ReferenceDoseCount: int
+}
+
+/// Represents a guarded request for an uncalibrated research-only Eclipse export.
+type EclipseResearchExportRequest = {
+    SeedBase: string
+    CollectionId: string
+    CaseId: string
+    GeometryIndependentlyVerified: bool
+    DedicatedResearchPlan: bool
+}
+
+/// Represents a separate research compatibility candidate and its audit manifest.
+type EclipseResearchExportResult = {
+    DosePath: string
+    ManifestPath: string
+}
+
 type ITopasApi = {
+    listEclipseCases: unit -> Async<Result<string list,string>>
+    inspectEclipseCase: string -> Async<Result<EclipseCaseInfo,string>>
+    exportEclipseResearchDose: EclipseResearchExportRequest -> Async<Result<EclipseResearchExportResult,string>>
     previewDicomCollect: string -> Async<Result<DicomCollectPreview,string>>
     collectDicomDose: DicomCollectRequest -> Async<Result<DicomCollectResult,string>>
     listPatientDoseFiles: unit -> Async<Result<PatientDoseFile list, string>>
