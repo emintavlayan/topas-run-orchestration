@@ -123,7 +123,7 @@ let readContour (ct: CtSeries) (contour: DicomDataset) = result {
     return index,kind,polygon
 }
 
-/// Reads the named ROI and rejects unknown frames, empty ROIs and mixed composition semantics.
+/// Reads the named ROI; explicit opt-in supports Eclipse nested CLOSED_PLANAR contours.
 let readRoi (ct: CtSeries) (structures: DicomDataset) name = result {
     let! roi =
         items structures DicomTag.StructureSetROISequence
@@ -140,6 +140,7 @@ let readRoi (ct: CtSeries) (structures: DicomDataset) name = result {
     do! Result.requireTrue "ROI has no contours." (not contours.IsEmpty)
     let! composition =
         match contours |> List.map (fun (_,kind,_) -> kind) |> List.distinct with
+        | ["CLOSED_PLANAR"] when Environment.GetEnvironmentVariable("TSEBT_ECLIPSE_NESTED_CONTOURS") = "1" -> Ok ExclusiveOr
         | ["CLOSED_PLANAR"] -> Ok DisjointClosedPlanar
         | ["CLOSEDPLANAR_XOR"] -> Ok ExclusiveOr
         | _ -> Error "Mixed contour composition is unsupported."

@@ -100,3 +100,14 @@ dotnet fsi scripts/patient-dose/organ-dose.fsx -- "C:/Anonymised/CT" "C:/Anonymi
 ```
 
 ROI names must exactly match the export. The script calculates volume-weighted mean, minimum, maximum and D98/D95/D50/D2 in Gy. It rejects structures extending outside retained anatomy or the dose grid rather than silently reporting partial-organ metrics. No prescription normalization is applied. These are exploratory voxel-centre dose-to-medium summaries, not validated clinical DVHs. Compilation and execution remain pending.
+
+
+## Eclipse nested CLOSED_PLANAR contours (research compatibility)
+
+For an Eclipse export whose nested contour topology has been reviewed, explicitly enable the even–odd fill interpretation before preparing CT or analysing dose:
+
+```powershell
+$env:TSEBT_ECLIPSE_NESTED_CONTOURS = "1"
+```
+
+This applies to all CLOSED_PLANAR ROIs read in that process; it preserves nested holes and disconnected regions, but is not appropriate for partially overlapping polygons intended as a union. The default remains strict rejection of overlapping CLOSED_PLANAR contours. Review each selected ROI's topology and compare its reconstructed volume with Eclipse. The first test patient's BodyTrunc and four skin layers were checked for nested rather than partial positive-area overlap. Other ROIs require independent review. This switch changes rasterisation only; original DICOM contour encoding is retained. Remove the environment variable to restore strict behaviour.
