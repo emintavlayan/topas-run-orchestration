@@ -285,7 +285,7 @@ let private stageOriginal (folder:string) (id:Identity) =
         put d DicomTag.RescaleSlope "1"
         put d DicomTag.RescaleIntercept "-1024"
         let pixels = DicomPixelData.Create(d,true)
-        pixels.AddFrame(MemoryByteBuffer(Array.zeroCreate<byte> 8))
+        pixels.AddFrame(MemoryByteBuffer([|0x4Cuy;0x04uy;0x4Cuy;0x04uy;0x4Cuy;0x04uy;0x4Cuy;0x04uy|]))
         d.Remove DicomTag.NumberOfFrames |> ignore
         DicomFile(d).Save(Path.Combine(folder,sprintf "image-%d.dcm" i))
     let rsUid,rpUid = uid (),uid ()
@@ -303,7 +303,19 @@ let private stageOriginal (folder:string) (id:Identity) =
     put roi DicomTag.ROIName "BodyTrunc"
     put roi DicomTag.ReferencedFrameOfReferenceUID id.Frame
     sequence rs DicomTag.StructureSetROISequence [|roi|]
-    sequence rs DicomTag.ROIContourSequence [||]
+    let body = DicomDataset()
+    put body DicomTag.ReferencedROINumber "1"
+    let contours =
+        ctIds |> Array.mapi (fun i ctId ->
+            let contour = DicomDataset()
+            let z = -5.+float i*5.
+            put contour DicomTag.ContourGeometricType "CLOSED_PLANAR"
+            put contour DicomTag.NumberOfContourPoints "4"
+            contour.AddOrUpdate<float>(DicomTag.ContourData,[|-1.;-1.;z;1.;-1.;z;1.;1.;z;-1.;1.;z|]) |> ignore
+            sequence contour DicomTag.ContourImageSequence [|reference ctClass ctId|]
+            contour)
+    sequence body DicomTag.ContourSequence contours
+    sequence rs DicomTag.ROIContourSequence [|body|]
     put rp DicomTag.ApprovalStatus "UNAPPROVED"
     put rp DicomTag.RTPlanGeometry "PATIENT"
     put rp DicomTag.RTPlanLabel "TOPAS_RESEARCH"
@@ -349,3 +361,40 @@ let originalImportAndResearchExport () =
         assertError (EclipseExport.writeResearchCandidate wrong raw (Path.Combine(folder,"wrong.dcm")) confirmation) |> ignore
         File.Delete(Path.Combine(originalFolder,"plan.dcm"))
         assertError (EclipseDataset.load originalFolder) |> ignore)
+
+
+/// Tests the application preparation operation, both HU modes, and immutable source references.
+[<Fact>]
+let serverPatientPreparation () =
+    withFolder (fun root ->
+        let settings = buildSettings root
+        let folder = Path.Combine(root,"patients","Case001","original")
+        let planUid = stageOriginal folder (identity ())
+        let originalFiles = Directory.GetFiles folder |> Array.map (fun path -> path,File.ReadAllBytes path)
+        let info = assertOk (EclipseCaseOperation.inspect settings "Case001")
+        Assert.Equal(2,info.CtSliceCount)
+        let request : PreparePatientCtRequest = {
+            CaseId="Case001"; BodyRoi="BodyTrunc"; Mode=Heterogeneous; AllowNestedClosedPlanar=false
+        }
+        let hetero = assertOk (EclipseCaseOperation.prepare settings request)
+        let zero = assertOk (EclipseCaseOperation.prepare settings {request with Mode=ZeroHu})
+        Assert.True(hetero.DicomFolder <> zero.DicomFolder)
+        for prepared,inside in [hetero,1100us;zero,1024us] do
+            Assert.Equal(2L,prepared.RetainedVoxels)
+            Assert.Equal(6L,prepared.OutsideVoxels)
+            close 0.25 prepared.RetainedVolumeCm3 1e-12
+            Assert.True(File.Exists prepared.ManifestPath)
+            Assert.True(File.ReadAllText(prepared.ManifestPath).Contains(planUid))
+            let paths = Directory.GetFiles(prepared.DicomFolder,"CT-*.dcm")
+            Assert.Equal(2,paths.Length)
+            for path in paths do
+                let dataset = (DicomFile.Open path).Dataset
+                let bytes = DicomPixelData.Create(dataset).GetFrame(0).Data
+                Assert.Equal(inside,BitConverter.ToUInt16(bytes,0))
+                for i in 1..3 do
+                    Assert.Equal(24us,BitConverter.ToUInt16(bytes,2*i))
+            Assert.True(File.Exists(Path.Combine(prepared.DicomFolder,"RS-derived.dcm")))
+        for path,bytes in originalFiles do
+            Assert.True(bytes = File.ReadAllBytes path)
+        assertError (EclipseCaseOperation.prepare settings {request with BodyRoi="Absent"}) |> ignore
+        assertError (EclipseCaseOperation.prepare settings {request with CaseId="../Case001"}) |> ignore)

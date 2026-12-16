@@ -1,18 +1,29 @@
-# TopasRunOrchestration
+# TOPAS Radiotherapy Workspaces
 
 Prepare, run, collect and compare TOPAS Monte Carlo simulations from one browser app.
 Built with F# and SAFE for TSEBT commissioning.
+
+## The three workspaces
+
+| Workspace | Pages | Responsibility |
+|---|---|---|
+| Preparation (muted yellow) | Measurements, DICOM, Geometry | Source data and geometry |
+| Simulation (sage green) | Generate, Run, Monitor, Collect | Execution and immutable results |
+| Evaluation (soft blue) | Results | Measurement comparison and patient dose evaluation |
+
+[Patient CT preparation, DICOM collection and research export →](docs/dicom-workflow.md)
 
 ## The whole workflow
 
 | Tab | You do | The app produces |
 |---|---|---|
+| **DICOM** | Validate a staged original CT/RTSTRUCT/RTPLAN and select a body ROI and HU mode | A new derived CT/RTSTRUCT package and manifest |
 | **Generate** | Select templates, nodes and phase-space files; review the input | One batch ID and a generated TOPAS input per node/phase-space pair |
 | **Run** | Select that batch, check preflight, submit | Per-node Slurm arrays and job IDs |
-| **Run Control** | Follow nodes, tasks, utilization and progress | Live Slurm states, TOPAS logs and approximate remaining time |
-| **Collect** | Check completed CSVs/logs; exclude failed nodes or phase spaces if needed | Separate merged dose/uncertainty files and an automatically registered 1D dataset version |
-| **Import** | Choose measurement files or an existing collection, review metadata, save | Named datasets with original files and independent curves |
-| **Analyse** | Select saved datasets/curves, check geometry, choose normalization and metrics | PDD/profile overlays, R50 and profile metrics; CSV exports |
+| **Monitor** | Follow nodes, tasks, utilization and progress | Live Slurm states, TOPAS logs and approximate remaining time |
+| **Collect** | Check completed CSVs or registered patient-dose DICOM runs | Existing curve collections or a separate raw DICOM dose snapshot |
+| **Measurements** | Choose measurement files or an existing collection, review metadata, save | Named datasets with original files and independent curves |
+| **Results** | Select saved datasets/curves, check geometry, choose normalization and metrics | PDD/profile overlays, R50 and profile metrics; CSV exports |
 
 **Example:** 7 nodes × 22 phase-space files = 154 runs. Each run can produce `_pdd`, `_xprofile`, `_yprofile`, or any future suffix. One Collect action processes each scorer separately. [Walk through a batch →](docs/daily-workflow.md)
 
@@ -57,13 +68,17 @@ The web app runs on the server and reads the configured **AppRoot**. Browsers do
 | `inputs/{batch}/` | Generated inputs; also the source for analysis geometry detection |
 | `runs/{batch}/` | Raw scorer CSVs, run logs and Slurm files |
 | `outputs/{batch}/{timestamp}/{scorer}/` | Independent collected results per scorer |
+| `patients/{case}/original/` | Server-staged original CT, RTSTRUCT and dedicated research RTPLAN |
+| `patients/{case}/prepared/{id}/` | Immutable derived CT/RTSTRUCT and source manifest |
+| `outputs/{batch}/dicom/{id}/` | Raw patient-dose DICOM sum and manifest |
+| `outputs/{batch}/dicom-exports/{id}/` | Separately identified research export candidate and manifest |
 | `database/` | SQLite orchestration metadata, saved datasets, samples and original-file bytes; back up this database |
 
 Keep generated inputs and raw outputs for reproducibility. Collect can run again into a new timestamp folder. [Exact paths, columns and units →](docs/data-reference.md)
 
 ## Interpretation at a glance
 
-- Collection requires healthy CSVs for every retained scorer/run and a successful TOPAS timing footer in every retained log.
+- CSV collection requires healthy CSVs for every retained scorer/run and a successful TOPAS timing footer in every retained log.
 - Dose is **summed Gy**, not automatically Gy/MU. Uncertainty describes the summed dose.
 - Coordinates remain source bin values until Analyse derives or receives a physical mapping.
 - Flatness and symmetry default to ratio definitions: **100% is ideal**. Each formula is independently selectable.

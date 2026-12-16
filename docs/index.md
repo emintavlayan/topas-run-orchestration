@@ -6,6 +6,7 @@
 
 | Task | Guide |
 |---|---|
+| Prepare CT and collect patient-dose DICOM results | [DICOM workflow](dicom-workflow.md) |
 | Complete your first simulation batch | [Daily workflow](daily-workflow.md) |
 | Install .NET/Node alongside newer versions and choose a hosting route | [Installation manual](installation.md) |
 | Start the app locally | [Local setup](onboarding.md) |
