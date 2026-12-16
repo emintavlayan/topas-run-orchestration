@@ -1,7 +1,8 @@
 # TOPAS Radiotherapy Workspaces
 
-Prepare, run, collect and compare TOPAS Monte Carlo simulations from one browser app.
-Built with F# and SAFE for TSEBT commissioning.
+A browser-based research environment for preparing, executing and evaluating TOPAS Monte Carlo simulations in radiotherapy. Built with F# and SAFE, initially for total skin electron beam therapy (TSEBT) commissioning and patient-dose research.
+
+**Development preview — research use only.** This application orchestrates an external TOPAS installation; it is not a treatment planning system and must not be used for treatment decisions. Patient-dose export and spatial alignment require independent local validation. See [release readiness](docs/release-readiness.md). Repository and deployment identifiers retain their historical names for compatibility.
 
 ## The three workspaces
 
@@ -47,6 +48,8 @@ Built with F# and SAFE for TSEBT commissioning.
 
 ## Already have the repository and server?
 
+Do not deploy an unverified development branch to an existing service. First use a separate checkout, test data root and non-production instance; see [release readiness](docs/release-readiness.md). The deployment command below is for a verified revision and explicitly configured installation.
+
 Build tools: **.NET 8 SDK + Node 20/npm 10**. `global.json` selects .NET 8. The build prepares the pinned Node 20.20.2/npm 10 environment automatically, using fnm when needed. Newer installations can coexist; shell profile setup is unnecessary. [One-time setup →](docs/installation.md)
 
 In **Windows PowerShell**, from the repository root on the branch containing the changes:
@@ -80,9 +83,9 @@ Keep generated inputs and raw outputs for reproducibility. Collect can run again
 
 - CSV collection requires healthy CSVs for every retained scorer/run and a successful TOPAS timing footer in every retained log.
 - Dose is **summed Gy**, not automatically Gy/MU. Uncertainty describes the summed dose.
-- Coordinates remain source bin values until Analyse derives or receives a physical mapping.
+- Coordinates remain source bin values until Evaluation → Results derives or receives a physical mapping.
 - Flatness and symmetry default to ratio definitions: **100% is ideal**. Each formula is independently selectable.
-- Analyse compares saved measurement and simulation curves. Import supports simple dose-column text/CSV and conservative MCC scan blocks; native SNC parsing awaits actual examples. [Formats and limitations →](docs/import-guide.md)
+- Evaluation → Results compares saved measurement and simulation curves. Preparation → Measurements supports simple dose-column text/CSV and conservative MCC scan blocks; native SNC parsing awaits actual examples. [Formats and limitations →](docs/import-guide.md)
 - 3D slicing and gamma remain future work.
 
 [Browse all documentation and technical references →](docs/index.md)
