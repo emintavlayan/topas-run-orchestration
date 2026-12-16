@@ -4,6 +4,14 @@ A browser-based research environment for preparing, executing and evaluating TOP
 
 **Development preview — research use only.** This application orchestrates an external TOPAS installation; it is not a treatment planning system and must not be used for treatment decisions. Patient-dose export and spatial alignment require independent local validation. See [release readiness](docs/release-readiness.md). Repository and deployment identifiers retain their historical names for compatibility.
 
+## Our development philosophy
+
+Inspired by Copenhagen's transport network: **railways for the functional core, bicycles for the flexible edges.** We use domain-driven, type-driven F# and explicit railway-oriented workflows, with pragmatic .NET interoperability.
+
+- [The Copenhagen approach — our design philosophy](PHILOSOPHY.md)
+- [Contributing — a welcome to physicists, researchers and developers](CONTRIBUTING.md)
+- [Instructions for human and AI-assisted development](AGENTS.md)
+
 ## The three workspaces
 
 | Workspace | Pages | Responsibility |
