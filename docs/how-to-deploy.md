@@ -1,10 +1,12 @@
-# Deploying TopasRunOrchestration
+# Deploying TOPAS Radiotherapy Workspaces
 
 [README](../README.md) · [All documentation](index.md)
 
 First installation? Start with the [installation manual](installation.md). This script updates an **existing Linux systemd installation**; use [initial Linux setup](systemd-deployment.md) to create it or [Windows deployment](windows-deployment.md) to host on Windows.
 
 ## Existing production service
+
+The examples below describe the established local service, not a universal installation. Keep legacy service and directory identifiers when upgrading. For a different installation, use explicit parameters and verify the target before running the script. Do not deploy a development preview until [release checks](release-readiness.md) pass.
 
 - SSH target: `fysiker@172.31.245.206` (`monte-carlo-01`)
 - Application directory: `/home/fysiker/WebApps/TopasRunOrchestration`
