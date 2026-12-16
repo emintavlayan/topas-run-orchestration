@@ -49,7 +49,7 @@ Use a fixed representative legacy batch and measurement dataset on both versions
 ## 5. Before external distribution
 
 - [ ] Consistent product name and current task guides; historical identifiers are documented rather than renamed blindly.
-- [ ] Review source and full Git history for patient data, private network details, credentials, proprietary phase spaces and CAD assets; no real patient examples in public materials.
+- [ ] Review source and full Git history for patient data, private network details, credentials, proprietary phase spaces, CAD assets and non-public engineering guidance; no real patient examples in public materials. Prepare a separately reviewed release history if necessary; deleting or shortening current files does not remove earlier revisions.
 - [ ] Decide the project's license and third-party redistribution rights with the owners; do not assume that repository access grants redistribution permission.
 - [ ] Provide a synthetic example, reproducible installation, versioned release notes, citation/acknowledgements and documented limitations.
 - [ ] Review authentication, authorization, network exposure, dependency support and privacy requirements for the intended deployment.
