@@ -10,6 +10,7 @@ Inspired by Copenhagen's transport network: **railways for the functional core, 
 
 - [The Copenhagen approach — our design philosophy](PHILOSOPHY.md)
 - [Contributing — a welcome to physicists, researchers and developers](CONTRIBUTING.md)
+- [Contributor code of conduct](CODE_OF_CONDUCT.md)
 - [Instructions for human and AI-assisted development](AGENTS.md)
 
 ## The three workspaces
