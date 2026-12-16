@@ -1,6 +1,6 @@
-# Run Control
+# Simulation — Monitor
 
-Open **Run Control** to see **Live nodes**, the default View selection. Each configured node shows its current run ID, Slurm array ID, CPU/RAM, run progress, elapsed wall time and estimated remaining time. Expand the node for current and queued runs. Open **Task details** inside a run for individual PHSP array elements, their states and log buttons. A single-PHSP run stays compact until details are requested.
+Open **Simulation → Monitor** to see **Live nodes**, the default View selection. Each configured node shows its current run ID, Slurm array ID, CPU/RAM, run progress, elapsed wall time and estimated remaining time. Expand the node for current and queued runs. Open **Task details** inside a run for individual PHSP array elements, their states and log buttons. A single-PHSP run stays compact until details are requested.
 
 The same **View** selector retains every generated run ID, including historical runs. Selecting a run shows its participating nodes and saved/current task evidence; this does not imply those nodes are currently occupied. CPU/RAM always report current whole-node use, even while inspecting history. Return to **Live nodes** for current activity.
 
