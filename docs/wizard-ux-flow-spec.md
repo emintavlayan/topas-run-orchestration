@@ -16,8 +16,8 @@ It reflects the shared app shell, shared wizard shell, and current step logic im
 ## Shared app shell
 
 - Single-row top navbar:
-  - title: `Topas Run Orchestration`
-  - workflow buttons: `Generate`, `Run`, `Run Control`, `Collect`, `Import`, `Analyse`
+  - title: `TOPAS Radiotherapy Workspaces`
+  - workspace navigation: Preparation (`Measurements`, `DICOM`, `Geometry`), Simulation (`Generate`, `Run`, `Monitor`, `Collect`), Evaluation (`Results`)
   - theme selector
 - Active page button is primary; inactive buttons are outlined.
 - Theme selector options:
@@ -159,16 +159,16 @@ Collect:
 - Long error text is scroll-constrained.
 
 
-## Analyse workspace
+## Evaluation — Results (Analyse implementation)
 
 Source: [AnalysisViews.fs](../src/Client/AnalysisViews.fs).
 
 Analyse uses local React state and saved dataset APIs. It lists dataset versions from SQLite, expands each into individually selectable curves and loads selected snapshots. Its Profiles / Metrics / Settings controls retain the existing normalization and metric behavior. Geometry edits are saved to SQLite; Restore imported geometry restores a confirmed snapshot. See [Analysis guide](analysis-guide.md).
 
-## Import workspace
+## Preparation — Measurements (Import implementation)
 
 Import uses local React state. Choose multiple local files, review per-scan metadata and raw samples, confirm dose quantity and units, and save selected scans. Existing collections can be registered explicitly. Saved dataset management supports metadata edits, original-file retrieval and revision-checked deletion with an inline confirmation. New Collect results display dataset registration separately from merging success. See [Import guide](import-guide.md).
 
-## Run Control workspace
+## Simulation — Monitor (Run Control implementation)
 
 The View selector defaults to Live nodes and retains run IDs for historical inspection. Live node rows reveal current/queued runs first; Task details reveals PHSP tasks and original log actions one level deeper. Historical run mode shows participating nodes without implying current occupancy. Logs use a large native modal with keyboard focus, Escape and explicit close. Polling preserves expanded rows, ignores stale responses after view changes, and retains successful data after errors. See [operator guide](run-control-guide.md).
