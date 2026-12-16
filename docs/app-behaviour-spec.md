@@ -10,6 +10,7 @@
 | Run | [RunOperation](../src/Server/RunOperation.fs) | Plan per-node manifests/scripts, run preflight, submit arrays and record accepted job IDs |
 | Run Control | [RunControlOperation](../src/Server/RunControlOperation.fs), [RunControlDomain](../src/Server/RunControlDomain.fs) | Resolve array states, log completion, actual node utilization and concurrency-aware remaining time |
 | Collect | [CollectOperation](../src/Server/CollectOperation.fs) | Discover independent scorer families, check retained runs, merge and calculate raw-batch uncertainty |
+| Patient DICOM | [Dicom.fsproj](../src/Dicom/Dicom.fsproj) | Prepare CT, collect native dose and export a separately identified research candidate; see [workflow](dicom-workflow.md) |
 | Import / datasets | [CurveImport](../src/Server/CurveImport.fs), [DatasetOperation](../src/Server/DatasetOperation.fs), [DatasetStore](../src/Server/DatasetStore.fs) | Review files, snapshot collections, preserve originals and samples, manage metadata |
 | Analyse | [DatasetStore](../src/Server/DatasetStore.fs), [Analysis](../src/Shared/Analysis.fs) | Load saved curves, apply physical mapping, normalize and calculate metrics |
 
@@ -43,10 +44,10 @@ Retain inputs, raw outputs, manifests and mappings for reproducibility. They are
 
 ## UI and operations
 
-Generate, Run and Collect use the shared wizard shell. Analyse is a separate workspace. Themes are Light, Dark, Corporate, Night and Cyberpunk. The Run UI displays submission metadata; the app does not implement scheduler polling that automatically promotes jobs to Running/Completed.
+Preparation, Simulation and Evaluation group the existing pages and the patient DICOM workflow. Generate, Run and Collect retain the shared wizard shell; Results retains the curve analysis view. Themes are Light, Dark, Corporate, Night and Cyberpunk. The Run UI displays submission metadata; the app does not implement scheduler polling that automatically promotes jobs to Running/Completed.
 
 Deployment is an external operator action using [deploy-app.ps1](../scripts/deploy-app.ps1); it briefly stops the web service, and interrupts web operations such as Collect. It does not cancel independent Slurm jobs.
 
 ## Explicitly outside the current implementation
 
-Automatic Slurm status tracking/rerun management, arbitrary-folder manual collection, measured-data import, 3D analysis slicing, gamma, calibrated Gy/MU output, and derived-metric uncertainty propagation are not implemented.
+Automatic scheduler-driven database state transitions/rerun management, arbitrary-folder manual collection, 3D dose slicing, gamma, calibrated Gy/MU output, multi-orientation patient dose accumulation and derived-metric uncertainty propagation are not implemented. Measurement import and live monitoring are available within their documented limits.
