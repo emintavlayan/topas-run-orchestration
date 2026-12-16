@@ -65,4 +65,4 @@ Keep SQLite metadata, generated inputs, raw CSVs/logs, collection manifests and 
 
 ## Saved datasets
 
-The configured SQLite database also holds `saved_datasets`, `saved_curves`, `saved_samples` and `saved_originals`. Analyse reads these snapshots. Original file bytes and numeric values are retained; coordinate mapping converts known units to mm, and raw cGy to Gy, during analysis. Unknown uncertainty is stored as SQL NULL. Metadata and mapping corrections are recorded with the curve. [Import and persistence details](import-guide.md).
+The configured SQLite database also holds `saved_datasets`, `saved_curves`, `saved_samples` and `saved_originals`. Results reads these snapshots. Original file bytes and numeric values are retained; coordinate mapping converts known units to mm, and raw cGy to Gy, during analysis. Unknown uncertainty is stored as SQL NULL. Metadata and mapping corrections are recorded with the curve. [Import and persistence details](import-guide.md).
