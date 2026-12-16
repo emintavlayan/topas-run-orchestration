@@ -2,11 +2,11 @@
 
 [README](../README.md) · [All documentation](index.md)
 
-Analyse reads saved measurement and simulation datasets from SQLite. Use [Import](import-guide.md) for measurement files and historical collections. New Collect operations register automatically when their scorers support 1D analysis.
+Evaluation → Results reads saved measurement and simulation datasets from SQLite. Use [Preparation → Measurements](import-guide.md) for measurement files and historical collections. New Collect operations register automatically when their scorers support 1D analysis.
 
 ## A first comparison
 
-1. Open **Analyse**. Select runs or measurement datasets in the left sidebar. A checkbox loads/removes the complete dataset; there are no individual profile checkboxes. Each collection version is an independent dataset. Use **Refresh** to update the list.
+1. Open **Evaluation → Results**. Select runs or measurement datasets in the left sidebar. A checkbox loads/removes the complete dataset; there are no individual profile checkboxes. Each collection version is an independent dataset. Use **Refresh** to update the list.
 2. **Profiles** shows X and Y together: X is solid, Y is dashed. Use **X**, **Y** or **PDD** to isolate a role. Selecting several datasets overlays their curves; no versions are silently replaced.
 3. **Settings → Geometry** shows the mapping snapshot saved at import/registration. Confirmed mappings are active immediately. If geometry is unavailable, edit and save manual values. Saved overrides live in SQLite and leave raw samples unchanged. **Restore imported geometry** restores the initial confirmed snapshot; it does not rerun input inference.
 4. Profiles default to **Central mean → 10 points**. PDD defaults to **Maximum**. Change these independently under **Settings → Normalization**.
