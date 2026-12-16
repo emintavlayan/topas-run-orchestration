@@ -17,7 +17,7 @@ let private safeSegment (value:string) =
         || c = '_' || c = '-' || c = '.'))
 
 /// Checks an existing path is not a link or junction.
-let private noLink path =
+let private noLink (path:string) =
     (File.GetAttributes(path) &&& FileAttributes.ReparsePoint) = enum<FileAttributes> 0
 
 /// Resolves the approved server patient staging root.
@@ -64,7 +64,7 @@ let inspect settings caseId : Result<EclipseCaseInfo,string> =
     with ex -> Error ("Cannot inspect staged case: " + ex.Message)
 
 /// Calculates the content checksum of one registered collection or export file.
-let private sha256 path =
+let private sha256 (path:string) =
     use stream = File.OpenRead path
     Convert.ToHexString(SHA256.HashData stream)
 

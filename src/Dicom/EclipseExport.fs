@@ -31,6 +31,9 @@ let private sameDose (a: DicomDataset) (b: DicomDataset) =
     spatial && pa.Width = pb.Width && pa.Height = pb.Height
     && pa.NumberOfFrames = pb.NumberOfFrames
     && pa.BitsAllocated = pb.BitsAllocated && pa.BitsStored = pb.BitsStored
+    && pa.HighBit = pb.HighBit && pa.SamplesPerPixel = pb.SamplesPerPixel
+    && a.GetSingleValue<uint16>(DicomTag.PixelRepresentation) = b.GetSingleValue<uint16>(DicomTag.PixelRepresentation)
+    && text a DicomTag.PhotometricInterpretation = text b DicomTag.PhotometricInterpretation
     && ([0..pa.NumberOfFrames-1] |> List.forall (fun i -> pa.GetFrame(i).Data = pb.GetFrame(i).Data))
 
 /// Writes a separate Eclipse research compatibility candidate without changing the dose grid or raw numerical values.

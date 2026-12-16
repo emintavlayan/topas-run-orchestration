@@ -95,8 +95,8 @@ let rawMergeRoundTrip () =
         assertOk (RawDose.writeRaw a output sum)
         let decoded = assertOk (RawDose.read output)
         Array.iter2 (fun x y -> close x y 1e-8) expected decoded.ValuesGy
-        Assert.NotEqual(sopA,decoded.InstanceUid)
-        Assert.NotEqual(sopB,decoded.InstanceUid)
+        Assert.True(sopA <> decoded.InstanceUid)
+        Assert.True(sopB <> decoded.InstanceUid)
         let file = DicomFile.Open output
         Assert.Equal(decoded.InstanceUid,file.FileMetaInfo.MediaStorageSOPInstanceUID.UID)
         Assert.Equal(32us,file.Dataset.GetSingleValue<uint16>(DicomTag.BitsAllocated))
@@ -257,8 +257,95 @@ let registeredPartialCollection () =
         let full = assertOk (CollectDicomOperation.collect settings fullRequest)
         Assert.Equal(2,full.CollectedRunCount)
         close 3. full.MaximumRawGy 1e-12
-        Assert.NotEqual(partial.OutputFolder,full.OutputFolder)
+        Assert.True(partial.OutputFolder <> full.OutputFolder)
         Assert.True(File.Exists partial.DosePath)
         assertError (CollectDicomOperation.collect settings {request with RunIds=[runA;runA]}) |> ignore
         File.AppendAllText(inputB,"\nd:Ge/Patient/RotZ = 10 deg")
         assertError (CollectDicomOperation.collect settings fullRequest) |> ignore)
+
+
+/// Stages two synthetic original CT images and their explicit structure and research-plan references.
+let private stageOriginal (folder:string) (id:Identity) =
+    Directory.CreateDirectory folder |> ignore
+    let ctClass,rsClass,rpClass = "1.2.840.10008.5.1.4.1.1.2","1.2.840.10008.5.1.4.1.1.481.3","1.2.840.10008.5.1.4.1.1.481.5"
+    let ctIds = [|uid ();uid ()|]
+    for i in 0..1 do
+        let d = instance id ctClass "CT" ctIds[i]
+        d.AddOrUpdate<float>(DicomTag.ImagePositionPatient,[|0.;0.;-5.+float i*5.|]) |> ignore
+        d.AddOrUpdate<float>(DicomTag.ImageOrientationPatient,[|1.;0.;0.;0.;1.;0.|]) |> ignore
+        d.AddOrUpdate<float>(DicomTag.PixelSpacing,[|5.;5.|]) |> ignore
+        d.AddOrUpdate<uint16>(DicomTag.Rows,2us) |> ignore
+        d.AddOrUpdate<uint16>(DicomTag.Columns,2us) |> ignore
+        d.AddOrUpdate<uint16>(DicomTag.SamplesPerPixel,1us) |> ignore
+        d.AddOrUpdate<uint16>(DicomTag.BitsAllocated,16us) |> ignore
+        d.AddOrUpdate<uint16>(DicomTag.BitsStored,16us) |> ignore
+        d.AddOrUpdate<uint16>(DicomTag.HighBit,15us) |> ignore
+        d.AddOrUpdate<uint16>(DicomTag.PixelRepresentation,0us) |> ignore
+        put d DicomTag.PhotometricInterpretation "MONOCHROME2"
+        put d DicomTag.RescaleSlope "1"
+        put d DicomTag.RescaleIntercept "-1024"
+        let pixels = DicomPixelData.Create(d,true)
+        pixels.AddFrame(MemoryByteBuffer(Array.zeroCreate<byte> 8))
+        d.Remove DicomTag.NumberOfFrames |> ignore
+        DicomFile(d).Save(Path.Combine(folder,sprintf "image-%d.dcm" i))
+    let rsUid,rpUid = uid (),uid ()
+    let rs = instance {id with Series=uid ()} rsClass "RTSTRUCT" rsUid
+    let rp = instance {id with Series=uid ()} rpClass "RTPLAN" rpUid
+    let frame,study,series = DicomDataset(),DicomDataset(),DicomDataset()
+    put frame DicomTag.FrameOfReferenceUID id.Frame
+    put series DicomTag.SeriesInstanceUID id.Series
+    sequence series DicomTag.ContourImageSequence (ctIds |> Array.map (reference ctClass))
+    sequence study DicomTag.RTReferencedSeriesSequence [|series|]
+    sequence frame DicomTag.RTReferencedStudySequence [|study|]
+    sequence rs DicomTag.ReferencedFrameOfReferenceSequence [|frame|]
+    let roi = DicomDataset()
+    put roi DicomTag.ROINumber "1"
+    put roi DicomTag.ROIName "BodyTrunc"
+    put roi DicomTag.ReferencedFrameOfReferenceUID id.Frame
+    sequence rs DicomTag.StructureSetROISequence [|roi|]
+    sequence rs DicomTag.ROIContourSequence [||]
+    put rp DicomTag.ApprovalStatus "UNAPPROVED"
+    put rp DicomTag.RTPlanGeometry "PATIENT"
+    put rp DicomTag.RTPlanLabel "TOPAS_RESEARCH"
+    sequence rp DicomTag.ReferencedStructureSetSequence [|reference rsClass rsUid|]
+    DicomFile(rs).Save(Path.Combine(folder,"structures.dcm"))
+    DicomFile(rp).Save(Path.Combine(folder,"plan.dcm"))
+    rpUid
+
+/// Tests original export discovery, complete reference chain, and byte-preserving guarded research export.
+[<Fact>]
+let originalImportAndResearchExport () =
+    withFolder (fun folder ->
+        let id = identity ()
+        let originalFolder = Path.Combine(folder,"original")
+        let planUid = stageOriginal originalFolder id
+        let original = assertOk (EclipseDataset.load originalFolder)
+        Assert.Equal(2,original.CtPaths.Length)
+        close 5. original.CtSpacingMm 1e-12
+        Assert.Equal(planUid,original.Chain.PlanUid)
+        Assert.True(original.RoiNames = ["BodyTrunc"])
+        let raw = Path.Combine(folder,"raw.dcm")
+        let exported = Path.Combine(folder,"research.dcm")
+        writeDose raw id (uid ()) 0. 0.0001 32 [|0u;1u;2u;3u;4u;5u;6u;7u|]
+        let confirmation : EclipseExport.Confirmation = {
+            GeometryIndependentlyVerified=true; DedicatedResearchPlan=true
+        }
+        assertError (EclipseExport.writeResearchCandidate original raw exported {confirmation with GeometryIndependentlyVerified=false}) |> ignore
+        assertError (EclipseExport.writeResearchCandidate original raw exported {confirmation with DedicatedResearchPlan=false}) |> ignore
+        Assert.False(File.Exists exported)
+        assertOk (EclipseExport.writeResearchCandidate original raw exported confirmation)
+        let before,after = (DicomFile.Open raw).Dataset,(DicomFile.Open exported).Dataset
+        Assert.Equal("PLAN",after.GetSingleValue<string>(DicomTag.DoseSummationType))
+        Assert.Equal("PHYSICAL",after.GetSingleValue<string>(DicomTag.DoseType))
+        Assert.True(after.Contains DicomTag.OperatorsName)
+        Assert.Equal(planUid,after.GetSequence(DicomTag.ReferencedRTPlanSequence).Items[0].GetSingleValue<string>(DicomTag.ReferencedSOPInstanceUID))
+        Assert.True(before.GetSingleValue<string>(DicomTag.SOPInstanceUID) <> after.GetSingleValue<string>(DicomTag.SOPInstanceUID))
+        Assert.Equal(before.GetSingleValue<float>(DicomTag.DoseGridScaling),after.GetSingleValue<float>(DicomTag.DoseGridScaling))
+        for i in 0..1 do
+            Assert.True(DicomPixelData.Create(before).GetFrame(i).Data = DicomPixelData.Create(after).GetFrame(i).Data)
+        Assert.False(before.Contains DicomTag.ReferencedRTPlanSequence)
+        assertError (EclipseExport.writeResearchCandidate original raw exported confirmation) |> ignore
+        let wrong = {original with Chain={original.Chain with FrameUid=uid ()}}
+        assertError (EclipseExport.writeResearchCandidate wrong raw (Path.Combine(folder,"wrong.dcm")) confirmation) |> ignore
+        File.Delete(Path.Combine(originalFolder,"plan.dcm"))
+        assertError (EclipseDataset.load originalFolder) |> ignore)

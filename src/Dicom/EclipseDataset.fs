@@ -24,14 +24,14 @@ let private text (dataset: DicomDataset) tag = dataset.GetSingleValue<string>(ta
 let private numbers (dataset: DicomDataset) tag = dataset.GetValues<float>(tag)
 
 /// Checks a local filesystem path is not a link or junction.
-let private noLink path =
+let private noLink (path:string) =
     (File.GetAttributes(path) &&& FileAttributes.ReparsePoint) = enum<FileAttributes> 0
 
 /// Enumerates staged DICOM files without following symbolic links or descending indefinitely.
-let private dicomFiles folder =
+let private dicomFiles (folder:string) =
     let found = ResizeArray<string>()
     /// Traverses one bounded level of an original export.
-    let rec walk depth current =
+    let rec walk depth (current:string) =
         if depth > 8 then failwith "Original export has too many directory levels."
         if not (noLink current) then failwith "Links are not supported in an original DICOM export."
         for path in Directory.EnumerateFiles current do
@@ -92,7 +92,7 @@ let load (folder:string) : Result<Original,string> =
             let paths = dicomFiles folder
             do! Result.requireTrue "No .dcm files were found in the original export." (not paths.IsEmpty)
             /// Reads instance metadata and retains large values on demand.
-            let read path =
+            let read (path:string) =
                 let file = DicomFile.Open(path,FileReadOption.ReadLargeOnDemand)
                 if file.IsPartial then Error "Incomplete DICOM instance in original export."
                 else Ok (path,file.Dataset)
