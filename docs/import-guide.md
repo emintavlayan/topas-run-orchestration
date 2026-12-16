@@ -2,16 +2,16 @@
 
 [README](../README.md) · [Analysis](analysis-guide.md) · [All documentation](index.md)
 
-Collect, Import and Analyse use a common saved dataset containing named 1D curves. A dataset records Measurement/Simulation source, acquisition date when known, saved timestamp and original files. Each curve retains original samples, declared units, geometry, scan identity, parser version and manual corrections.
+Simulation → Collect, Preparation → Measurements and Evaluation → Results use a common saved dataset containing named 1D curves. A dataset records Measurement/Simulation source, acquisition date when known, saved timestamp and original files. Each curve retains original samples, declared units, geometry, scan identity, parser version and manual corrections.
 
 ## Import files
 
 1. Open **Import** and choose one or several files from your computer.
 2. Review detected curves. Uncheck scans you do not want to import. Expand each scan to edit its name, X/Y/PDD role, units, depth, SSD, field size and scan date. Each expanded curve shows compact metadata inputs beside its own raw-sample plot. The layout stacks on narrow screens. Choose **Accept curve** after reviewing it; changing its metadata clears only that curve’s acceptance.
 3. Enter a dataset name and source. Missing dates and optional geometry stay explicitly unknown. Units and role are required. Accept each included curve to confirm its dose quantity and reviewed metadata. The accepted count shows review progress.
-4. Once all included curves are accepted, choose **Import selected scans**. Open **Analyse** and select the complete run or measurement dataset.
+4. Once all included curves are accepted, choose **Import selected scans**. Open **Evaluation → Results** and select the complete run or measurement dataset.
 
-Normalization belongs to Analyse. Import does not smooth curves, average scans, normalize dose, convert ionization to dose or guess missing units. Coordinate transforms use mm; original values remain unchanged. Raw cGy is converted to Gy during analysis. Relative and absolute raw units cannot share a plot without normalization.
+Normalization belongs to Results. Measurements import does not smooth curves, average scans, normalize dose, convert ionization to dose or guess missing units. Coordinate transforms use mm; original values remain unchanged. Raw cGy is converted to Gy during analysis. Relative and absolute raw units cannot share a plot without normalization.
 
 ## Supported files in this implementation
 
@@ -36,11 +36,11 @@ Duplicate coordinates, non-finite numbers, negative dose/uncertainty, incomplete
 
 ## Collect and historical outputs
 
-New **Collect** operations attempt automatic dataset registration after merging completes. Each timestamp folder is a separate version. Registration is idempotent for the exact collection key; recollecting into a new folder creates another saved version. A registration failure is shown separately from successful merging. Retry from **Import → Existing simulation collections** without rerunning Collect.
+New **Collect** operations attempt automatic dataset registration after merging completes. Each timestamp folder is a separate version. Registration is idempotent for the exact collection key; recollecting into a new folder creates another saved version. A registration failure is shown separately from successful merging. Retry from **Preparation → Measurements → Existing simulation collections** without rerunning Collect.
 
-For existing results, expand **Existing simulation collections** and choose **Register collection**. The server reads only discovered output identities, snapshots original CSVs and available manifests/analysis sidecars, and resolves mapping from the archived generated inputs or existing overrides. Missing geometry stays unconfirmed until manually saved under Analyse Settings. Multidimensional scorers cannot be registered as 1D curves; their collection remains available on disk and the registration error is reported.
+For existing results, expand **Existing simulation collections** and choose **Register collection**. The server reads only discovered output identities, snapshots original CSVs and available manifests/analysis sidecars, and resolves mapping from the archived generated inputs or existing overrides. Missing geometry stays unconfirmed until manually saved under Results Settings. Multidimensional scorers cannot be registered as 1D curves; their collection remains available on disk and the registration error is reported.
 
-A saved dataset remains usable if original output files are moved or removed. Existing collected files and legacy `.analysis.json` sidecars are not modified by Analyse. **Restore imported geometry** restores the mapping snapshot recorded at registration; it does not reread current templates or generated inputs. An initially unresolved snapshot cannot be activated by restoring it.
+A saved dataset remains usable if original output files are moved or removed. Existing collected files and legacy `.analysis.json` sidecars are not modified by Results. **Restore imported geometry** restores the mapping snapshot recorded at registration; it does not reread current templates or generated inputs. An initially unresolved snapshot cannot be activated by restoring it.
 
 ## Manage saved versions
 
