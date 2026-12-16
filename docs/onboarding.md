@@ -6,6 +6,8 @@ First time here? Complete [installation and version selection](installation.md) 
 
 ## 1. Choose the data directory
 
+When testing a new revision, use a separate test data root and database, not the writable production root. See [release readiness](release-readiness.md).
+
 Use an absolute, writable folder outside the repository. Set these variables in the **same terminal** that will launch the app.
 
 **Windows — PowerShell**
@@ -49,7 +51,7 @@ Keep the terminal open. Ctrl+C stops the development processes. Running only `sr
 
 - The workflow tabs open and the configured AppRoot is shown.
 - Generate lists the templates you copied.
-- Analyse finds results only after collected outputs and their archived inputs are available under AppRoot.
+- Results finds results only after collected outputs and their archived inputs are available under AppRoot.
 - Run submission requires Slurm/TOPAS on the host executing the server; starting this UI on Windows does not submit through SSH to a Linux cluster.
 
 An empty data root is expected on a first installation. No simulations are bundled with the application. [First batch walkthrough](daily-workflow.md) · [Troubleshooting](troubleshooting.md)
