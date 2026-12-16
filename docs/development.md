@@ -9,6 +9,7 @@
 | Shared | Serializable contracts and pure dose-curve calculations | [Shared.fs](../src/Shared/Shared.fs), [Analysis.fs](../src/Shared/Analysis.fs) |
 | Server | Configuration, files, SQLite, TOPAS/Slurm orchestration | [Server.fs](../src/Server/Server.fs) |
 | Client | Elmish wizard state, React analysis workspace, plotting | [Index.fs](../src/Client/Index.fs), [AnalysisViews.fs](../src/Client/AnalysisViews.fs) |
+| DICOM | CT preparation, native dose collection and separate research export | [Dicom.fsproj](../src/Dicom/Dicom.fsproj), [DICOM workflow](dicom-workflow.md) |
 | Collection | Discovery, health, merging and statistics | [CollectPlanning.fs](../src/Server/CollectPlanning.fs), [CollectPreflight.fs](../src/Server/CollectPreflight.fs), [CollectOperation.fs](../src/Server/CollectOperation.fs) |
 | Run monitoring | Pure state/ETA parsing, SQLite task identity, bounded Slurm/procfs probes and shared snapshot cache | [RunControlDomain.fs](../src/Server/RunControlDomain.fs), [RunControlOperation.fs](../src/Server/RunControlOperation.fs), [RunControlViews.fs](../src/Client/RunControlViews.fs) |
 | Geometry inference | Generated-input parameter parsing and agreement checks | [AnalysisInput.fs](../src/Server/AnalysisInput.fs) |
@@ -31,6 +32,7 @@ From the repository root:
 
 ```powershell
 dotnet test .\tests\Server.Tests\Server.Tests.fsproj
+dotnet fsi scripts/patient-dose/smoke-test.fsx
 dotnet run --project .\Build.fsproj -- Bundle
 git diff --check
 ```
@@ -51,13 +53,13 @@ Those tests mock service commands and use temporary folders. They do not contact
 After tests and Bundle:
 
 1. Verify Generate, Run and Collect navigation/previews with representative data.
-2. Verify Analyse selection, direct profile overlays, automatic and explicit mappings, outlined Settings actions, each normalization (including 5/10-point central means), all metric equations and exports.
+2. Verify Evaluation → Results selection, direct profile overlays, automatic and explicit mappings, outlined Settings actions, each normalization (including 5/10-point central means), all metric equations and exports.
 3. Check mobile/narrow layout, themes, long paths and visible error states.
 4. For cluster changes, validate real Slurm/TOPAS behavior separately; unit tests do not execute the simulation engine.
 
 ## Current validation status
 
-The Import/Run Control integration compiles for both server and client under .NET SDK 8.0.420. All 82 server xUnit Fact methods pass by direct invocation with assertions, including Import, Run Control and Node-selection checks. The combined server starts with an isolated test AppRoot and reports successful startup/listening. Standard VSTest launching and Fable project cracking remain blocked by process-inspection failures in this environment; browser bundle/UI validation remains pending. Run the standard commands above on the normal development computer.
+Use the [branch CI history](https://github.com/emintavlayan/topas-run-orchestration/actions) for the exact commit under review. Workspace CI runs server tests, the analytical patient-dose smoke test and the production browser bundle. A green run does not establish physical dose accuracy, browser interaction correctness or local Eclipse compatibility. Complete the [release readiness checks](release-readiness.md) before production replacement.
 
 ## Documentation maintenance
 
