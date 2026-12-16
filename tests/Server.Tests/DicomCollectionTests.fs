@@ -395,6 +395,6 @@ let serverPatientPreparation () =
                     Assert.Equal(24us,BitConverter.ToUInt16(bytes,2*i))
             Assert.True(File.Exists(Path.Combine(prepared.DicomFolder,"RS-derived.dcm")))
         for path,bytes in originalFiles do
-            Assert.True(bytes = File.ReadAllBytes path)
+            Assert.True((bytes = File.ReadAllBytes path))
         assertError (EclipseCaseOperation.prepare settings {request with BodyRoi="Absent"}) |> ignore
         assertError (EclipseCaseOperation.prepare settings {request with CaseId="../Case001"}) |> ignore)
