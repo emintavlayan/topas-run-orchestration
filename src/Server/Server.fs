@@ -148,6 +148,9 @@ let private collectBatchHandler (request: CollectRequest) : Async<Result<Collect
 
 /// Exposes the temporary TSEBT API skeleton.
 let topasApi (_: HttpContext) : ITopasApi = {
+    preparePatientCt = fun request -> async {
+        return loadSettings () |> Result.bind (fun settings -> EclipseCaseOperation.prepare settings request)
+    }
     listEclipseCases = fun () -> async {
         return loadSettings () |> Result.bind EclipseCaseOperation.listCases
     }

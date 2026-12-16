@@ -14,6 +14,7 @@ type CtSlice = {
     Plane: PlaneGrid
     Zmm: float
     InstanceUid: string
+    PatientId: string
     SeriesUid: string
     StudyUid: string
     FrameUid: string
@@ -55,32 +56,34 @@ let readPlane (dataset: DicomDataset) = result {
     return grid, origin[2]
 }
 
-/// Reads geometry and UIDs from a conventional CT image without altering the CT pixels.
-let readCtSlice (path: string) = result {
-    let dataset = (DicomFile.Open path).Dataset
+/// Reads geometry and UIDs from an already opened conventional CT image.
+let readCtSliceDataset (path: string) (dataset: DicomDataset) = result {
     do! Result.requireTrue "CT folder must contain only conventional CT images." (
         text dataset DicomTag.Modality = "CT" && text dataset DicomTag.SOPClassUID = "1.2.840.10008.5.1.4.1.1.2")
     let! grid,z = readPlane dataset
     return {
         FilePath = path; Plane = grid; Zmm = z
         InstanceUid = text dataset DicomTag.SOPInstanceUID
+        PatientId = text dataset DicomTag.PatientID
         SeriesUid = text dataset DicomTag.SeriesInstanceUID
         StudyUid = text dataset DicomTag.StudyInstanceUID
         FrameUid = text dataset DicomTag.FrameOfReferenceUID
     }
 }
 
+/// Reads geometry and UIDs without altering the CT pixels.
+let readCtSlice (path: string) = readCtSliceDataset path (DicomFile.Open path).Dataset
+
 /// Checks common in-plane sampling, identifiers, regular z spacing and unique instances.
-let readCtSeries (folder: string) = result {
-    let! loaded = Directory.GetFiles folder |> Array.toList |> List.traverseResultM readCtSlice
+let validateCtSlices (loaded: CtSlice list) = result {
     let slices = loaded |> List.sortBy _.Zmm |> List.toArray
     do! Result.requireTrue "At least two CT slices are required." (slices.Length >= 2)
     let first = slices[0]
     let spacing = slices[1].Zmm-first.Zmm
     do! Result.requireTrue "Invalid CT slice spacing." (spacing > 0. && Double.IsFinite spacing)
-    do! Result.requireTrue "CT must be a single study, series and spatial frame." (
+    do! Result.requireTrue "CT must be a single patient, study, series and spatial frame." (
         slices |> Array.forall (fun s ->
-            s.FrameUid = first.FrameUid && s.SeriesUid = first.SeriesUid && s.StudyUid = first.StudyUid))
+            s.PatientId = first.PatientId && s.FrameUid = first.FrameUid && s.SeriesUid = first.SeriesUid && s.StudyUid = first.StudyUid))
     do! Result.requireTrue "CT plane geometry varies across slices (tilt or changing grid)." (
         slices |> Array.forall (fun s ->
             s.Plane.Rows = first.Plane.Rows && s.Plane.Columns = first.Plane.Columns
@@ -92,6 +95,15 @@ let readCtSeries (folder: string) = result {
         (slices |> Array.distinctBy _.InstanceUid |> Array.length) = slices.Length)
     return { Slices = slices; SpacingMm = spacing }
 }
+
+/// Reads and validates exactly the supplied original CT instances.
+let readCtSeriesFromPaths (paths: string list) = result {
+    let! loaded = paths |> List.traverseResultM readCtSlice
+    return! validateCtSlices loaded
+}
+
+/// Reads and validates a directory containing only the selected CT images.
+let readCtSeries (folder: string) = readCtSeriesFromPaths (Directory.GetFiles folder |> Array.toList)
 
 /// Resolves exactly one item matching the requested ROI identity.
 let exactlyOne message values =
@@ -123,8 +135,8 @@ let readContour (ct: CtSeries) (contour: DicomDataset) = result {
     return index,kind,polygon
 }
 
-/// Reads the named ROI; explicit opt-in supports Eclipse nested CLOSED_PLANAR contours.
-let readRoi (ct: CtSeries) (structures: DicomDataset) name = result {
+/// Reads the named ROI using an explicit per-operation contour composition policy.
+let readRoiWithNestedPolicy allowNested (ct: CtSeries) (structures: DicomDataset) name = result {
     let! roi =
         items structures DicomTag.StructureSetROISequence
         |> List.filter (fun item -> text item DicomTag.ROIName = name)
@@ -140,7 +152,7 @@ let readRoi (ct: CtSeries) (structures: DicomDataset) name = result {
     do! Result.requireTrue "ROI has no contours." (not contours.IsEmpty)
     let! composition =
         match contours |> List.map (fun (_,kind,_) -> kind) |> List.distinct with
-        | ["CLOSED_PLANAR"] when Environment.GetEnvironmentVariable("TSEBT_ECLIPSE_NESTED_CONTOURS") = "1" -> Ok ExclusiveOr
+        | ["CLOSED_PLANAR"] when allowNested -> Ok ExclusiveOr
         | ["CLOSED_PLANAR"] -> Ok DisjointClosedPlanar
         | ["CLOSEDPLANAR_XOR"] -> Ok ExclusiveOr
         | _ -> Error "Mixed contour composition is unsupported."
@@ -152,3 +164,6 @@ let readRoi (ct: CtSeries) (structures: DicomDataset) name = result {
     return { Composition = composition; Planes = planes }
 }
 
+/// Preserves the existing command-line opt-in without changing process-wide state in web requests.
+let readRoi ct structures name =
+    readRoiWithNestedPolicy (Environment.GetEnvironmentVariable("TSEBT_ECLIPSE_NESTED_CONTOURS") = "1") ct structures name

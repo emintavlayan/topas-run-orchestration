@@ -484,7 +484,30 @@ type EclipseResearchExportResult = {
     ManifestPath: string
 }
 
+/// Represents the selected CT HU preparation policy.
+type PatientCtMode =
+    | Heterogeneous
+    | ZeroHu
+
+/// Represents a request for a separate, derived patient CT and RTSTRUCT package.
+type PreparePatientCtRequest = {
+    CaseId: string
+    BodyRoi: string
+    Mode: PatientCtMode
+    AllowNestedClosedPlanar: bool
+}
+
+/// Represents a prepared immutable simulation dataset and its verified volume.
+type PreparePatientCtResult = {
+    DicomFolder: string
+    ManifestPath: string
+    RetainedVoxels: int64
+    OutsideVoxels: int64
+    RetainedVolumeCm3: float
+}
+
 type ITopasApi = {
+    preparePatientCt: PreparePatientCtRequest -> Async<Result<PreparePatientCtResult,string>>
     listEclipseCases: unit -> Async<Result<string list,string>>
     inspectEclipseCase: string -> Async<Result<EclipseCaseInfo,string>>
     exportEclipseResearchDose: EclipseResearchExportRequest -> Async<Result<EclipseResearchExportResult,string>>

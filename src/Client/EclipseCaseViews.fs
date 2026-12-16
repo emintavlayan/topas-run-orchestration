@@ -11,6 +11,10 @@ let Preparation () =
     let cases,setCases = React.useState<string list>([])
     let selected,setSelected = React.useState("")
     let answer,setAnswer = React.useState<EclipseCaseInfo option>(None)
+    let body,setBody = React.useState("")
+    let mode,setMode = React.useState(Heterogeneous)
+    let nested,setNested = React.useState(false)
+    let prepared,setPrepared = React.useState<PreparePatientCtResult option>(None)
     let busy,setBusy = React.useState(false)
     let error,setError = React.useState("")
 
@@ -19,6 +23,9 @@ let Preparation () =
         setBusy true
         setError ""
         setAnswer None
+        setPrepared None
+        setBody ""
+        setNested false
         try
             let! response = api.listEclipseCases()
             match response with
@@ -38,10 +45,29 @@ let Preparation () =
         setBusy true
         setError ""
         setAnswer None
+        setPrepared None
+        setBody ""
+        setNested false
         try
             let! response = api.inspectEclipseCase selected
             match response with
             | Ok result -> setAnswer (Some result)
+            | Error message -> setError message
+        with ex -> setError ex.Message
+        setBusy false
+    }
+
+    /// Produces a separate derived simulation CT and RTSTRUCT; the original RTPLAN is unchanged.
+    let prepare () = async {
+        setBusy true
+        setError ""
+        setPrepared None
+        try
+            let! response = api.preparePatientCt {
+                CaseId=selected; BodyRoi=body; Mode=mode; AllowNestedClosedPlanar=nested
+            }
+            match response with
+            | Ok value -> setPrepared (Some value)
             | Error message -> setError message
         with ex -> setError ex.Message
         setBusy false
@@ -65,7 +91,7 @@ let Preparation () =
                                 prop.className "select select-bordered select-sm"
                                 prop.value selected
                                 prop.disabled busy
-                                prop.onChange (fun (v:string) -> setSelected v; setAnswer None; setError "")
+                                prop.onChange (fun (v:string) -> setSelected v; setAnswer None; setPrepared None; setBody ""; setNested false; setError "")
                                 prop.children [
                                     if cases.IsEmpty then yield Html.option [prop.value ""; prop.text "No staged cases"]
                                     for id in cases do yield Html.option [prop.value id; prop.text id]
@@ -100,6 +126,71 @@ let Preparation () =
                             ]
                         ]
                         Html.p [prop.className "text-xs text-base-content/70"; prop.text "Reference and axial CT geometry checks only. Physical alignment, contour topology, material conversion and clinical calibration are not established by this check. Original files are unchanged."]
+                        Html.div [
+                            prop.className "border-t border-base-300 pt-3 space-y-3"
+                            prop.children [
+                                Html.h3 [prop.className "font-semibold"; prop.text "Prepare simulation CT"]
+                                Html.label [
+                                    prop.className "form-control max-w-md"
+                                    prop.children [
+                                        Html.span "Retained body ROI"
+                                        Html.select [
+                                            prop.className "select select-bordered select-sm"
+                                            prop.value body; prop.disabled busy
+                                            prop.onChange (fun (v:string) -> setBody v; setPrepared None)
+                                            prop.children [
+                                                Html.option [prop.value ""; prop.text "Select retained anatomy"]
+                                                for name in info.RoiNames do yield Html.option [prop.value name; prop.text name]
+                                            ]
+                                        ]
+                                    ]
+                                ]
+                                Html.label [
+                                    prop.className "form-control max-w-md"
+                                    prop.children [
+                                        Html.span "Material model (HU preparation)"
+                                        Html.select [
+                                            prop.className "select select-bordered select-sm"
+                                            prop.value (match mode with Heterogeneous -> "heterogeneous" | ZeroHu -> "zero-hu")
+                                            prop.disabled busy
+                                            prop.onChange (fun (v:string) ->
+                                                setMode (if v="zero-hu" then ZeroHu else Heterogeneous)
+                                                setPrepared None)
+                                            prop.children [
+                                                Html.option [prop.value "heterogeneous"; prop.text "Heterogeneous — preserve inside HU"]
+                                                Html.option [prop.value "zero-hu"; prop.text "Homogeneous — set inside to 0 HU"]
+                                            ]
+                                        ]
+                                    ]
+                                ]
+                                Html.label [
+                                    prop.className "flex items-start gap-2 text-sm"
+                                    prop.children [
+                                        Html.input [prop.type' "checkbox"; prop.className "checkbox checkbox-sm"; prop.isChecked nested; prop.disabled busy; prop.onChange (fun (v:bool) -> setNested v; setPrepared None)]
+                                        Html.span "Use Eclipse nested CLOSED_PLANAR even–odd compatibility (only after reviewing contour topology)."
+                                    ]
+                                ]
+                                Html.p [prop.className "text-xs text-base-content/70"; prop.text "Outside the selected body becomes −1000 HU. Zero HU does not guarantee Geant4 water. Transport materials and scoring filters are configured separately."]
+                                Html.button [
+                                    prop.className "btn btn-sm btn-primary"; prop.disabled (busy || body="")
+                                    prop.text (if busy then "Working…" else "Prepare derived CT and RTSTRUCT")
+                                    prop.onClick (fun _ -> Async.StartImmediate (prepare ()))
+                                ]
+                                match prepared with
+                                | None -> Html.none
+                                | Some value ->
+                                    Html.div [
+                                        prop.className "text-sm space-y-1 break-all"
+                                        prop.children [
+                                            Html.p [prop.className "font-medium"; prop.text "Derived simulation dataset saved"]
+                                            Html.p (sprintf "Retained %d voxels · excluded %d · %.3f cm³ retained" value.RetainedVoxels value.OutsideVoxels value.RetainedVolumeCm3)
+                                            Html.p value.DicomFolder
+                                            Html.p value.ManifestPath
+                                            Html.p [prop.className "text-xs text-base-content/70"; prop.text "Verify the prepared images and material mapping before selecting this new path in TOPAS. Existing prepared datasets and running batches were not modified."]
+                                        ]
+                                    ]
+                            ]
+                        ]
                     ]
                 ]
         ]

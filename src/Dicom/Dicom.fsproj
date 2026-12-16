@@ -3,6 +3,11 @@
     <TargetFramework>net8.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Server/PatientDoseGeometry.fs" Link="PatientDoseGeometry.fs" />
+    <Compile Include="../Server/CtMasking.fs" Link="CtMasking.fs" />
+    <Compile Include="../../scripts/patient-dose/DicomPatient.fs" Link="DicomPatient.fs" />
+    <Compile Include="../../scripts/patient-dose/DicomDose.fs" Link="DicomDose.fs" />
+    <Compile Include="PatientCtPreparation.fs" />
     <Compile Include="RawDose.fs" />
     <Compile Include="EclipseReferences.fs" />
     <Compile Include="EclipseDataset.fs" />

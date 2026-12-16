@@ -140,3 +140,34 @@ let export (settings:TsebtSettings) (request:EclipseResearchExportRequest) : Res
                 if Directory.Exists staging then Directory.Delete(staging,true)
         }
     with ex -> Error ("Cannot export research dose: " + ex.Message)
+
+
+/// Prepares a separate versioned CT package using the existing pixel-verified masking implementation.
+let prepare (settings:TsebtSettings) (request:PreparePatientCtRequest) : Result<PreparePatientCtResult,string> =
+    try
+        result {
+            let! folder = originalFolder settings request.CaseId
+            let! original = EclipseDataset.load folder
+            do! Result.requireTrue "Choose exactly one named retained-body ROI." (
+                original.RoiNames |> List.filter ((=) request.BodyRoi) |> List.length = 1)
+            let mode =
+                match request.Mode with
+                | Heterogeneous -> CtMasking.PreserveInsideBody
+                | ZeroHu -> CtMasking.ReplaceInsideWithZeroHu
+            let root = Path.Combine(Path.GetDirectoryName(folder),"prepared")
+            Directory.CreateDirectory root |> ignore
+            do! Result.requireTrue "Linked prepared dataset folders are unsupported." (noLink root)
+            let id = DateTime.UtcNow.ToString("yyyyMMdd-HHmmssfff") + "-" + Guid.NewGuid().ToString("N")
+            let destination = Path.Combine(root,id)
+            let! summary =
+                PatientCtPreparation.prepareFromPaths original.CtPaths original.StructurePath request.BodyRoi
+                    mode request.AllowNestedClosedPlanar (Some(original.Chain.PlanUid,original.PlanPath)) destination
+            return {
+                DicomFolder=Path.Combine(destination,"dicom")
+                ManifestPath=Path.Combine(destination,"manifest.json")
+                RetainedVoxels=summary.RetainedVoxels
+                OutsideVoxels=summary.OutsideVoxels
+                RetainedVolumeCm3=summary.RetainedVolumeCm3
+            }
+        }
+    with ex -> Error ("Cannot prepare patient CT: " + ex.Message)
