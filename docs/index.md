@@ -1,4 +1,4 @@
-# Documentation
+# TOPAS Radiotherapy Workspaces — documentation
 
 [README](../README.md)
 
@@ -6,12 +6,13 @@
 
 | Task | Guide |
 |---|---|
+| Verify a candidate or prepare an external release | [Release readiness](release-readiness.md) |
 | Prepare CT and collect patient-dose DICOM results | [DICOM workflow](dicom-workflow.md) |
 | Complete your first simulation batch | [Daily workflow](daily-workflow.md) |
 | Install .NET/Node alongside newer versions and choose a hosting route | [Installation manual](installation.md) |
 | Start the app locally | [Local setup](onboarding.md) |
 | Connect the app to your folders and cluster | [Configuration](configuration.md) |
-| Follow live Slurm progress and configure CPU/RAM | [Run Control](run-control-guide.md) |
+| Follow live Slurm progress and configure CPU/RAM | [Monitor](run-control-guide.md) |
 | Import measurements or manage saved dataset versions | [Import guide](import-guide.md) |
 | Read and compare saved curves | [Analysis guide](analysis-guide.md) |
 | Find a CSV, understand its columns or recover a batch identity | [Data reference](data-reference.md) |
