@@ -196,9 +196,10 @@ let pageLabel (page: Page) : string =
     | Generate -> "Generate"
     | Run -> "Run"
     | Collect -> "Collect"
-    | Import -> "Import"
-    | Analyse -> "Analyse"
-    | RunControl -> "Run Control"
+    | Import -> "Measurements"
+    | Dicom -> "DICOM"
+    | Analyse -> "Results"
+    | RunControl -> "Monitor"
     | Geometry -> "Geometry"
 
 /// Returns display text for a wizard step heading.

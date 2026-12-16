@@ -50,7 +50,7 @@ export default function PatientDoseChart({ rows, step, unit }) {
                 {rows.map((row, i) => {
                     const s = row.stats, cx = x(i), half = Math.min(7, slot*.34);
                     const whole = i === rows.length - 1;
-                    const color = whole ? "#64748b" : "#2563eb";
+                    const color = whole ? "var(--dose-plot-reference, #657280)" : "var(--dose-plot-accent, #527c9c)";
                     const label = whole ? "Whole" : row.label + "°";
                     return <g key={row.label}>
                         <title>{s ? label + ": median " + format(s.median) + " " + unit + "; P05–P95 " + format(s.p05) + "–" + format(s.p95) + "; volume " + format(s.volume/1000) + " cm³" : label + ": no samples"}</title>

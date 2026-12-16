@@ -218,3 +218,48 @@ body {
 .scene-main { min-width:0; }
 .scene-toolbar label { flex-wrap:wrap;min-width:0;max-width:100%; }
 .scene-toolbar label select { min-width:0;max-width:100%; }
+
+
+/* Workspace accents: curiosity, transformation, understanding. */
+.workspace-shell {
+    --preparation-accent: #d8c589;
+    --simulation-accent: #82ad96;
+    --evaluation-accent: #89abc6;
+    --workspace-accent: var(--simulation-accent);
+    --workspace-ink: #202820;
+    --dose-plot-accent: #527c9c;
+    --dose-plot-reference: #657280;
+}
+.workspace-shell[data-workspace="preparation"] { --workspace-accent: var(--preparation-accent); }
+.workspace-shell[data-workspace="simulation"] { --workspace-accent: var(--simulation-accent); }
+.workspace-shell[data-workspace="evaluation"] { --workspace-accent: var(--evaluation-accent); }
+.workspace-shell[data-theme="dark"], .workspace-shell[data-theme="night"] {
+    --dose-plot-accent: #9abbd5;
+    --dose-plot-reference: #b6c0ca;
+}
+.workspace-navbar { border-top: 3px solid var(--workspace-accent); }
+.workspace-switcher, .workspace-pages { display: flex; flex-wrap: wrap; gap: .4rem; }
+.workspace-choice, .workspace-page {
+    border: 1px solid oklch(var(--b3));
+    border-radius: .45rem;
+    padding: .4rem .8rem;
+    font-size: .875rem;
+    white-space: nowrap;
+}
+.workspace-choice[data-workspace-choice="preparation"] { --choice-accent: var(--preparation-accent); }
+.workspace-choice[data-workspace-choice="simulation"] { --choice-accent: var(--simulation-accent); }
+.workspace-choice[data-workspace-choice="evaluation"] { --choice-accent: var(--evaluation-accent); }
+.workspace-choice { border-bottom: 3px solid var(--choice-accent); }
+.workspace-choice.active { background: var(--choice-accent); color: var(--workspace-ink); font-weight: 600; }
+.workspace-choice:not(.active):hover, .workspace-page:not(.active):hover { background: oklch(var(--b2)); }
+.workspace-page.active { border-bottom: 3px solid var(--workspace-accent); font-weight: 600; }
+.workspace-choice:focus-visible, .workspace-page:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
+}
+.workspace-shell .btn-primary:not(:disabled) {
+    background: var(--workspace-accent);
+    border-color: var(--workspace-accent);
+    color: var(--workspace-ink);
+}
+.workspace-shell .btn-primary:not(:disabled):hover { filter: brightness(.95); }

@@ -36,35 +36,46 @@ let themeFromValue (value: string) =
     | "cyberpunk" -> Cyberpunk
     | _ -> Light
 
-/// Returns classes for top-level workflow navigation buttons.
-let topNavButtonClass (isSelected: bool) =
-    if isSelected then
-        "join-item btn btn-primary btn-sm normal-case whitespace-nowrap"
-    else
-        "join-item btn btn-outline btn-sm normal-case whitespace-nowrap"
-
-/// Renders one top-level navigation button.
+/// Renders one page button in its own workspace.
 let topNavButton (selectedPage: Page) (page: Page) (dispatch: Msg -> unit) =
-    let isSelected = selectedPage = page
-
+    let selected = selectedPage = page
     Html.button [
-        prop.className (topNavButtonClass isSelected)
+        prop.className (if selected then "workspace-page active" else "workspace-page")
+        prop.custom ("aria-current",if selected then "page" else "false")
         prop.text (pageLabel page)
         prop.onClick (fun _ -> dispatch (SelectPage page))
     ]
 
-/// Renders the workflow navigation group.
+/// Renders the three independent workspace choices and only the active workspace's tabs.
 let viewWorkflowNavigation (model: Model) (dispatch: Msg -> unit) =
+    let active = WorkspaceNavigation.workspaceForPage model.SelectedPage
     Html.div [
-        prop.className "join"
+        prop.className "space-y-2"
         prop.children [
-            topNavButton model.SelectedPage Generate dispatch
-            topNavButton model.SelectedPage Geometry dispatch
-            topNavButton model.SelectedPage Run dispatch
-            topNavButton model.SelectedPage RunControl dispatch
-            topNavButton model.SelectedPage Collect dispatch
-            topNavButton model.SelectedPage Import dispatch
-            topNavButton model.SelectedPage Analyse dispatch
+            Html.nav [
+                prop.custom ("aria-label","Workspaces")
+                prop.className "workspace-switcher"
+                prop.children [
+                    for workspace in WorkspaceNavigation.workspaces do
+                        let selected = workspace = active
+                        yield Html.button [
+                            prop.className (if selected then "workspace-choice active" else "workspace-choice")
+                            prop.custom ("data-workspace-choice",WorkspaceNavigation.cssToken workspace)
+                            prop.custom ("aria-pressed",selected)
+                            prop.text (WorkspaceNavigation.label workspace)
+                            prop.onClick (fun _ ->
+                                if not selected then dispatch (SelectPage (WorkspaceNavigation.defaultPage workspace)))
+                        ]
+                ]
+            ]
+            Html.nav [
+                prop.custom ("aria-label",WorkspaceNavigation.label active + " pages")
+                prop.className "workspace-pages"
+                prop.children [
+                    for page in WorkspaceNavigation.pages active do
+                        yield topNavButton model.SelectedPage page dispatch
+                ]
+            ]
         ]
     ]
 
@@ -92,7 +103,7 @@ let viewThemeSelector (selectedTheme: ThemeName) (dispatch: Msg -> unit) =
 /// Renders the top application navbar.
 let viewTopNavbar (model: Model) (dispatch: Msg -> unit) =
     Html.div [
-        prop.className "flex flex-wrap items-center gap-3 rounded-box border border-base-300 bg-base-100 px-4 py-3"
+        prop.className "workspace-navbar flex flex-wrap items-start gap-3 rounded-box border border-base-300 bg-base-100 px-4 py-3"
         prop.children [
             Html.div [
                 prop.className "shrink-0 pr-2"
@@ -101,7 +112,9 @@ let viewTopNavbar (model: Model) (dispatch: Msg -> unit) =
                         prop.children [
                             Html.h1 [
                                 prop.className "text-sm font-semibold tracking-tight whitespace-nowrap"
-                                prop.text "TOPAS Run Orchestration"
+                                prop.text "TOPAS Radiotherapy"
+                            ]
+                            Html.p [prop.className "text-xs tracking-widest uppercase text-base-content/60"; prop.text "Workspaces"
                             ]
                         ]
                     ]
@@ -140,6 +153,7 @@ let viewPageContent (model: Model) (dispatch: Msg -> unit) =
             ]
         ]
     | Import -> ImportViews.View ()
+    | Dicom -> EclipseCaseViews.Preparation ()
     | Analyse -> PatientDoseViews.AnalysePage ()
     | RunControl -> RunControlViews.View ()
     | Geometry -> SceneViews.View ()
@@ -147,7 +161,8 @@ let viewPageContent (model: Model) (dispatch: Msg -> unit) =
 /// Renders the client landing page and selected content.
 let view (model: Model) (dispatch: Msg -> unit) =
     Html.main [
-        prop.className "min-h-screen w-full bg-base-200 text-base-content"
+        prop.className "workspace-shell min-h-screen w-full bg-base-200 text-base-content"
+        prop.custom ("data-workspace",WorkspaceNavigation.cssToken (WorkspaceNavigation.workspaceForPage model.SelectedPage))
         prop.custom ("data-theme", themeValue model.SelectedTheme)
         prop.children [
             Html.section [

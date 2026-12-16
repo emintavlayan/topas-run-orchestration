@@ -9,6 +9,7 @@ type Page =
     | Run
     | Collect
     | Import
+    | Dicom
     | Analyse
     | RunControl
     | Geometry

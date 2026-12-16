@@ -1,0 +1,223 @@
+module EclipseCaseViews
+
+open Feliz
+open Shared
+open SAFE
+
+/// Inspects an original server-staged CT, RTSTRUCT and RTPLAN export.
+[<ReactComponent>]
+let Preparation () =
+    let api = React.useMemo((fun () -> Api.makeProxy<ITopasApi>()), [||])
+    let cases,setCases = React.useState<string list>([])
+    let selected,setSelected = React.useState("")
+    let answer,setAnswer = React.useState<EclipseCaseInfo option>(None)
+    let busy,setBusy = React.useState(false)
+    let error,setError = React.useState("")
+
+    /// Loads the staged case identifiers without sending patient images to the browser.
+    let refresh () = async {
+        setBusy true
+        setError ""
+        setAnswer None
+        try
+            let! response = api.listEclipseCases()
+            match response with
+            | Ok values ->
+                setCases values
+                setSelected (values |> List.tryHead |> Option.defaultValue "")
+            | Error message ->
+                setCases []
+                setSelected ""
+                setError message
+        with ex -> setError ex.Message
+        setBusy false
+    }
+
+    /// Checks the selected original reference chain and CT geometry.
+    let inspect () = async {
+        setBusy true
+        setError ""
+        setAnswer None
+        try
+            let! response = api.inspectEclipseCase selected
+            match response with
+            | Ok result -> setAnswer (Some result)
+            | Error message -> setError message
+        with ex -> setError ex.Message
+        setBusy false
+    }
+
+    React.useEffectOnce(fun () -> Async.StartImmediate (refresh ()))
+
+    Html.section [
+        prop.className "rounded-box border border-base-300 bg-base-100 p-4 space-y-4"
+        prop.children [
+            Html.h2 [prop.className "text-lg font-semibold"; prop.text "Original DICOM export"]
+            Html.p [prop.className "text-sm text-base-content/70"; prop.text "Place one original CT series, one RTSTRUCT and its unapproved dedicated research RTPLAN in the server's patients/<case>/original directory. A reference RTDOSE is optional. Only .dcm files are discovered; the modality and reference chain are read from their metadata."]
+            Html.div [
+                prop.className "flex flex-wrap items-end gap-3"
+                prop.children [
+                    Html.label [
+                        prop.className "form-control"
+                        prop.children [
+                            Html.span "Case"
+                            Html.select [
+                                prop.className "select select-bordered select-sm"
+                                prop.value selected
+                                prop.disabled busy
+                                prop.onChange (fun (v:string) -> setSelected v; setAnswer None; setError "")
+                                prop.children [
+                                    if cases.IsEmpty then yield Html.option [prop.value ""; prop.text "No staged cases"]
+                                    for id in cases do yield Html.option [prop.value id; prop.text id]
+                                ]
+                            ]
+                        ]
+                    ]
+                    Html.button [prop.className "btn btn-sm btn-outline"; prop.disabled busy; prop.text "Refresh cases"; prop.onClick (fun _ -> Async.StartImmediate (refresh ()))]
+                    Html.button [prop.className "btn btn-sm btn-primary"; prop.disabled (busy || selected=""); prop.text "Validate original export"; prop.onClick (fun _ -> Async.StartImmediate (inspect ()))]
+                ]
+            ]
+            if busy then Html.p [prop.className "text-sm"; prop.text "Reading DICOM metadata…"]
+            if error <> "" then Html.p [prop.className "text-error text-sm"; prop.text error]
+            match answer with
+            | None -> Html.none
+            | Some info ->
+                Html.div [
+                    prop.className "rounded border border-base-300 p-3 space-y-2"
+                    prop.children [
+                        Html.h3 [prop.className "font-semibold"; prop.text "Original reference chain validated"]
+                        Html.p (sprintf "CT: %d slices · %.4g mm slice spacing" info.CtSliceCount info.CtSpacingMm)
+                        Html.p (sprintf "RTSTRUCT: %d named regions" info.RoiNames.Length)
+                        Html.p ("RTPLAN: " + info.PlanLabel + " · UNAPPROVED")
+                        Html.p (sprintf "Optional reference doses: %d" info.ReferenceDoseCount)
+                        Html.details [
+                            prop.children [
+                                Html.summary [prop.className "cursor-pointer text-sm"; prop.text "Structure names"]
+                                Html.ul [
+                                    prop.className "max-h-64 overflow-auto text-sm space-y-1 mt-2"
+                                    prop.children [for name in info.RoiNames do yield Html.li name]
+                                ]
+                            ]
+                        ]
+                        Html.p [prop.className "text-xs text-base-content/70"; prop.text "Reference and axial CT geometry checks only. Physical alignment, contour topology, material conversion and clinical calibration are not established by this check. Original files are unchanged."]
+                    ]
+                ]
+        ]
+    ]
+
+/// Exports a collected raw sum only after explicit research-scope and geometry confirmations.
+[<ReactComponent>]
+let Export (collection: DicomCollectResult) =
+    let api = React.useMemo((fun () -> Api.makeProxy<ITopasApi>()), [||])
+    let cases,setCases = React.useState<string list>([])
+    let selected,setSelected = React.useState("")
+    let geometry,setGeometry = React.useState(false)
+    let dedicated,setDedicated = React.useState(false)
+    let busy,setBusy = React.useState(false)
+    let error,setError = React.useState("")
+    let answer,setAnswer = React.useState<EclipseResearchExportResult option>(None)
+
+    /// Loads the case identifiers for an explicit export destination.
+    let refresh () = async {
+        setBusy true
+        setError ""
+        setGeometry false
+        setDedicated false
+        setAnswer None
+        try
+            let! response = api.listEclipseCases()
+            match response with
+            | Ok values ->
+                setCases values
+                setSelected ""
+            | Error message ->
+                setCases []
+                setSelected ""
+                setError message
+        with ex -> setError ex.Message
+        setBusy false
+    }
+
+    /// Requests a separate research compatibility file preserving the collected raw dose values.
+    let export () = async {
+        setBusy true
+        setError ""
+        setAnswer None
+        try
+            let! response = api.exportEclipseResearchDose {
+                SeedBase=collection.SeedBase
+                CollectionId=collection.CollectionId
+                CaseId=selected
+                GeometryIndependentlyVerified=geometry
+                DedicatedResearchPlan=dedicated
+            }
+            match response with
+            | Ok value -> setAnswer (Some value)
+            | Error message -> setError message
+        with ex -> setError ex.Message
+        setBusy false
+    }
+
+    React.useEffectOnce(fun () -> Async.StartImmediate (refresh ()))
+
+    Html.details [
+        prop.className "rounded border border-base-300 p-3 space-y-2"
+        prop.children [
+            Html.summary [prop.className "cursor-pointer font-medium"; prop.text "Eclipse research export"]
+            Html.p [prop.className "text-sm text-base-content/70"; prop.text "Creates a separate, uncalibrated compatibility candidate with a real RTPLAN reference. No dose scaling is applied. Never use as a treatment dose. Eclipse acceptance and numerical import behaviour require local validation."]
+            Html.div [
+                prop.className "flex flex-wrap items-end gap-2"
+                prop.children [
+                    Html.label [
+                        prop.className "form-control"
+                        prop.children [
+                            Html.span "Original research case"
+                            Html.select [
+                                prop.className "select select-bordered select-sm"
+                                prop.value selected
+                                prop.disabled busy
+                                prop.onChange (fun (v:string) -> setSelected v; setGeometry false; setDedicated false; setAnswer None)
+                                prop.children [
+                                    Html.option [prop.value ""; prop.text "Select case"]
+                                    for id in cases do yield Html.option [prop.value id; prop.text id]
+                                ]
+                            ]
+                        ]
+                    ]
+                    Html.button [prop.className "btn btn-sm btn-outline"; prop.disabled busy; prop.text "Refresh cases"; prop.onClick (fun _ -> Async.StartImmediate (refresh ()))]
+                ]
+            ]
+            Html.label [
+                prop.className "flex items-start gap-2 text-sm"
+                prop.children [
+                    Html.input [prop.type' "checkbox"; prop.className "checkbox checkbox-sm"; prop.isChecked geometry; prop.disabled busy; prop.onChange (fun (v:bool) -> setGeometry v)]
+                    Html.span "I independently verified the physical dose grid alignment in the original patient frame."
+                ]
+            ]
+            Html.label [
+                prop.className "flex items-start gap-2 text-sm"
+                prop.children [
+                    Html.input [prop.type' "checkbox"; prop.className "checkbox checkbox-sm"; prop.isChecked dedicated; prop.disabled busy; prop.onChange (fun (v:bool) -> setDedicated v)]
+                    Html.span (sprintf "The unapproved target plan is dedicated to this exact research snapshot (%d/%d runs), not clinical delivery. I understand the PLAN reference is for research compatibility." collection.CollectedRunCount collection.ExpectedRunCount)
+                ]
+            ]
+            Html.button [
+                prop.className "btn btn-sm btn-primary"
+                prop.disabled (busy || selected="" || not geometry || not dedicated)
+                prop.text (if busy then "Working…" else "Create research export")
+                prop.onClick (fun _ -> Async.StartImmediate (export ()))
+            ]
+            if error <> "" then Html.p [prop.className "text-error text-sm"; prop.text error]
+            match answer with
+            | None -> Html.none
+            | Some value ->
+                Html.div [
+                    prop.className "text-sm break-all space-y-1"
+                    prop.children [
+                        Html.p [prop.className "font-medium"; prop.text "Research compatibility candidate saved"]
+                        Html.p value.DosePath
+                        Html.p value.ManifestPath
+                    ]
+                ]
+        ]
+    ]

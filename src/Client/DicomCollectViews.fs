@@ -168,6 +168,7 @@ let View () =
                         Html.p value.DosePath
                         Html.p value.ManifestPath
                         Html.p [prop.className "text-base-content/70"; prop.text "Research intermediate only. Not a validated Eclipse treatment-plan dose."]
+                        EclipseCaseViews.Export value
                     ]
                 ]
         ]

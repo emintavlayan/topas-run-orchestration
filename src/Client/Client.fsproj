@@ -10,6 +10,7 @@
         <None Include="index.html" />
         <None Include="paket.references" />
         <Compile Include="GenerateTypes.fs" />
+        <Compile Include="WorkspaceNavigation.fs" />
         <Compile Include="GenerateLogic.fs" />
         <Compile Include="RunLogic.fs" />
         <Compile Include="CollectLogic.fs" />
@@ -25,6 +26,7 @@
         <Compile Include="ImportViews.fs" />
         <Compile Include="RunControlViews.fs" />
         <Compile Include="SceneViews.fs" />
+        <Compile Include="EclipseCaseViews.fs" />
         <Compile Include="DicomCollectViews.fs" />
         <Compile Include="PageViews.fs" />
         <Compile Include="Index.fs" />
