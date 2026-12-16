@@ -2,11 +2,11 @@
 
 [README](../README.md) · [All documentation](index.md)
 
-Use **Generate → Run → Collect → Analyse** for simulations, with **Run Control** for monitoring. Use **Import → Analyse** for measurements or to register historical collections. [Import guide](import-guide.md)
+Use **Simulation → Generate → Run → Monitor → Collect** for simulations and **Evaluation → Results** for curve analysis. Use **Preparation → Measurements** to import measurements or register historical collections. See the [DICOM workflow](dicom-workflow.md) for patient preparation and dose collection.
 
 ## Before you start
 
-Open the installed web app. The current server is [http://172.31.245.206:5000](http://172.31.245.206:5000) when reachable from your network. For local development, use [http://localhost:8080](http://localhost:8080) after [starting both development processes](onboarding.md).
+Open the installed web app. Use the URL provided by your local administrator. For local development, use [http://localhost:8080](http://localhost:8080) after [starting both development processes](onboarding.md).
 
 The server needs configured templates, node names, phase-space files, TOPAS and Slurm. See [configuration](configuration.md). Phase-space source files stay where TOPAS expects them; the app does not distribute them.
 
@@ -34,7 +34,7 @@ The server writes one manifest and script per selected node and calls `sbatch` f
 **Submission is not completion.** Check the cluster scheduler and run logs for execution progress. On the server:
 
 ```fish
-squeue -u fysiker
+squeue -u $USER
 ```
 
 The app blocks ordinary double submission. If submission failed partway through, inspect Slurm before retrying: earlier node submissions may already have succeeded. [Submission behavior →](run-behaviour-spec.md)
@@ -60,9 +60,9 @@ Missing, empty or non-numeric CSVs block collection. Missing or incomplete logs 
 
 Recollection reads the same raw outputs and creates another timestamp folder. Prior collections are retained. [Files and uncertainty meaning →](data-reference.md) · [Exact collection rules →](collect-behaviour-spec.md)
 
-## 4. Analyse and export
+## 4. Evaluate and export
 
-1. Open **Analyse** and refresh the saved dataset list. If an older collection is missing, register it through **Import → Existing simulation collections**.
+1. Open **Evaluation → Results** and refresh the saved dataset list. If an older collection is missing, register it through **Preparation → Measurements → Existing simulation collections**.
 2. Select run IDs in the left sidebar. Expand a run to choose a collection folder; the latest is the default.
 3. Geometry is used automatically from the batch's archived inputs; its source is available in Settings.
 4. If geometry is unavailable, inspect the reason under **Settings → Geometry** and save a manual override if needed.
