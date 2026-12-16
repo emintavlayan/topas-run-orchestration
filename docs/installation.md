@@ -45,13 +45,14 @@ git clone https://github.com/emintavlayan/topas-run-orchestration.git
 cd topas-run-orchestration
 ```
 
-Use the branch containing the application version you want. The Analyse changes described here currently live on:
+Use the verified release or branch appropriate to your installation. To inspect the Radiotherapy Workspaces development preview in a separate checkout:
 
 ```text
-git switch feat/collect-multiple-scorers
+git fetch origin
+git switch --track origin/feat/radiotherapy-workspaces
 ```
 
-A pull updates the current branch; it does not copy unmerged features into `main`.
+If the local branch already exists, use `git switch feat/radiotherapy-workspaces`. A pull updates the current branch; it does not copy unmerged features into `main`. Do not deploy the preview before completing the [release checks](release-readiness.md).
 
 ## 3. Prepare the project Node environment
 
