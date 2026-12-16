@@ -2,7 +2,7 @@
 
 Welcome. Medical physics knowledge, scientific review, documentation, test cases and software improvements are all valuable contributions. You do not need to be an F# expert to participate.
 
-Start with [our Copenhagen design philosophy](PHILOSOPHY.md), then read [the development guide](docs/development.md). If you use an AI coding assistant, give it [AGENTS.md](AGENTS.md) as well as the philosophy before it changes code.
+Start with [our Copenhagen design philosophy](PHILOSOPHY.md) and [code of conduct](CODE_OF_CONDUCT.md), then read [the development guide](docs/development.md). If you use an AI coding assistant, give it [AGENTS.md](AGENTS.md) as well as the philosophy before it changes code.
 
 1. Describe the problem, intended behavior and clinical assumptions. For numerical changes, include units, coordinate conventions and reference evidence where available.
 2. Work on a separate branch or fork where access permits. Keep changes small and focused, and preserve existing workflows.
