@@ -37,10 +37,10 @@ type Source = {
     DoseSha256: string
 }
 
-/// Represents one persisted phase-space sum and the exact source runs contributing to it.
-type PhaseSpaceMerge = {
-    PhaseSpaceIndex: string
-    PhaseSpaceFile: string
+/// Represents one persisted node sum and the exact phase-space runs contributing to it.
+type NodeMerge = {
+    NodeDigit: string
+    PhaseSpaceIndexes: string array
     SourceRunIds: string array
     SourceRunCount: int
     RelativeDosePath: string
@@ -60,7 +60,7 @@ type Manifest = {
     MaximumRawGy: float
     DoseSha256: string
     Sources: Source array
-    PhaseSpaceMerges: PhaseSpaceMerge array
+    NodeMerges: NodeMerge array
     Limitations: string array
 }
 
@@ -235,32 +235,39 @@ let selectRuns (requireComplete: bool) (ids: string list) (runs: Run list) : Res
     return chosen
 }
 
-/// Groups selected runs by registered PHSP index, rejecting ambiguous identities and unsafe output names.
-let phaseSpaceGroups (sources: Source list) : Result<(string * Source list) list,string> = result {
-    let groups = sources |> List.groupBy _.PhaseSpaceIndex |> List.sortBy fst
-    do! Result.requireTrue "Invalid phase-space index or inconsistent phase-space file identity." (
-        groups |> List.forall (fun (index, group) ->
-            not (String.IsNullOrWhiteSpace index) && index.Length <= 20
-            && (index |> Seq.forall (fun ch -> ch >= '0' && ch <= '9'))
-            && (group |> List.map _.PhaseSpaceFile |> List.distinct |> List.length) = 1))
+/// Checks registered PHSP identities and groups selected runs by computational node.
+let nodeGroups (sources: Source list) : Result<(string * Source list) list,string> = result {
+    let phases = sources |> List.groupBy _.PhaseSpaceIndex
+    do! Result.requireTrue "Inconsistent phase-space file identity." (
+        phases |> List.forall (fun (_,group) ->
+            (group |> List.map _.PhaseSpaceFile |> List.distinct |> List.length) = 1))
     do! Result.requireTrue "One phase-space file is assigned to multiple registered indexes." (
-        (groups |> List.map (fun (_,group) -> group.Head.PhaseSpaceFile) |> List.distinct |> List.length) = groups.Length)
+        (phases |> List.map (fun (_,group) -> group.Head.PhaseSpaceFile) |> List.distinct |> List.length) = phases.Length)
+    let groups = sources |> List.groupBy _.NodeDigit |> List.sortBy fst
+    do! Result.requireTrue "Invalid node digit or duplicate phase-space index within one node." (
+        groups |> List.forall (fun (digit,group) ->
+            not (String.IsNullOrWhiteSpace digit) && digit.Length <= 20
+            && (digit |> Seq.forall (fun ch -> ch >= '0' && ch <= '9'))
+            && (group |> List.distinctBy _.PhaseSpaceIndex |> List.length) = group.Length))
+    do! Result.requireTrue "Node digits resolve to duplicate output names." (
+        (groups |> List.map (fun (digit,_) -> digit.PadLeft(2,'0')) |> List.distinct |> List.length) = groups.Length)
     return groups
 }
 
-/// Writes independently verified node sums for each selected phase space into the staging snapshot.
-let private writePhaseSpaceMerges (staging: string) (groups: (string * Source list) list)
-    : Result<PhaseSpaceMerge list,string> =
-    Directory.CreateDirectory(Path.Combine(staging,"merged-over-nodes")) |> ignore
+/// Writes independently verified PHSP sums for each selected node into the staging snapshot.
+let private writeNodeMerges (staging: string) (groups: (string * Source list) list)
+    : Result<NodeMerge list,string> =
+    Directory.CreateDirectory(Path.Combine(staging,"merged-over-phsp")) |> ignore
     groups
-    |> List.traverseResultM (fun (index, group) -> result {
+    |> List.traverseResultM (fun (digit,group) -> result {
         let paths = group |> List.map _.DosePath |> List.sort
-        let relative = "merged-over-nodes/phsp"+index+"_merged.dcm"
-        let path = Path.Combine(staging,"merged-over-nodes",Path.GetFileName relative)
+        let relative = "merged-over-phsp/node"+digit.PadLeft(2,'0')+"_merged.dcm"
+        let path = Path.Combine(staging,"merged-over-phsp",Path.GetFileName relative)
         let! sum = RawDose.merge paths
         do! RawDose.writeRaw paths.Head path sum
         return {
-            PhaseSpaceIndex=index; PhaseSpaceFile=group.Head.PhaseSpaceFile
+            NodeDigit=digit
+            PhaseSpaceIndexes=group |> List.map _.PhaseSpaceIndex |> List.sort |> List.toArray
             SourceRunIds=group |> List.map _.RunId |> List.sort |> List.toArray
             SourceRunCount=group.Length; RelativeDosePath=relative
             DoseSha256=sha256 path; MaximumRawGy=Array.max sum.ValuesGy
@@ -280,9 +287,9 @@ let collect (settings: TsebtSettings) (request: DicomCollectRequest) : Result<Di
             do! Result.requireTrue "Selected runs differ in simulation configuration beyond seed, PHSP and output." (configurations.Length = 1)
             do! Result.requireTrue "Duplicate dose file contents." (
                 sources.Length = (sources |> List.distinctBy _.DoseSha256 |> List.length))
-            let! groups = phaseSpaceGroups sources
+            let! groups = nodeGroups sources
             // Preserve the deterministic full-precision sum of all original files.
-            // Never decode already quantized intermediate PHSP outputs to calculate the final dose.
+            // Never decode already quantized intermediate node outputs to calculate the final dose.
             let paths = sources |> List.map _.DosePath |> List.sort
             let! merged = RawDose.merge paths
             do! Result.requireTrue "A source file changed during collection." (List.forall unchanged sources)
@@ -295,7 +302,7 @@ let collect (settings: TsebtSettings) (request: DicomCollectRequest) : Result<Di
             try
                 let dose = Path.Combine(staging,"dose_sum_raw.dcm")
                 let manifest = Path.Combine(staging,"manifest.json")
-                let! phaseMerges = writePhaseSpaceMerges staging groups
+                let! nodeMerges = writeNodeMerges staging groups
                 let! () = RawDose.writeRaw paths.Head dose merged
                 do! Result.requireTrue "A source file changed while writing the collection." (List.forall unchanged sources)
                 let maximum = Array.max merged.ValuesGy
@@ -304,7 +311,7 @@ let collect (settings: TsebtSettings) (request: DicomCollectRequest) : Result<Di
                     Representation="RawMonteCarloSum"; Quantity="DoseToMedium"; Scorer="PatientDose"
                     ExpectedRunCount=all.Length; CollectedRunCount=sources.Length; MaximumRawGy=maximum
                     DoseSha256=sha256 dose; Sources=Array.ofList sources
-                    PhaseSpaceMerges=Array.ofList phaseMerges
+                    NodeMerges=Array.ofList nodeMerges
                     Limitations=[|
                         "Raw TOPAS history sum, not a calibrated or accumulated treatment dose."
                         "Native research DICOM intermediate; no fabricated plan relationship."
@@ -320,10 +327,10 @@ let collect (settings: TsebtSettings) (request: DicomCollectRequest) : Result<Di
                     OutputFolder=destination; DosePath=Path.Combine(destination,"dose_sum_raw.dcm")
                     ManifestPath=Path.Combine(destination,"manifest.json")
                     CollectedRunCount=sources.Length; ExpectedRunCount=all.Length; MaximumRawGy=maximum
-                    PhaseSpaceMerges=
-                        phaseMerges |> List.map (fun item -> {
-                            PhaseSpaceIndex=item.PhaseSpaceIndex; SourceRunCount=item.SourceRunCount
-                            DosePath=Path.Combine(destination,"merged-over-nodes",Path.GetFileName item.RelativeDosePath)
+                    NodeMerges=
+                        nodeMerges |> List.map (fun item -> {
+                            NodeDigit=item.NodeDigit; SourceRunCount=item.SourceRunCount
+                            DosePath=Path.Combine(destination,"merged-over-phsp",Path.GetFileName item.RelativeDosePath)
                             MaximumRawGy=item.MaximumRawGy
                         })
                 }

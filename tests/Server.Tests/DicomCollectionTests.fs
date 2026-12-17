@@ -264,9 +264,9 @@ let registeredPartialCollection () =
         assertError (CollectDicomOperation.collect settings fullRequest) |> ignore)
 
 
-/// Verifies per-PHSP node sums and the total from an explicit single-node or complete selection.
+/// Verifies per-node PHSP sums and the total from an explicit single-node or complete selection.
 [<Fact>]
-let phaseSpaceCollection () =
+let nodeCollection () =
     withFolder (fun root ->
         let settings = buildSettings root
         assertOk (Bootstrap.ensureRootFolders settings) |> ignore
@@ -302,20 +302,23 @@ let phaseSpaceCollection () =
         }
         let nodeOne = rows |> List.choose (fun (run,_,node,_,_) -> if node="1" then Some run else None)
         let partial = assertOk (CollectDicomOperation.collect settings (request false nodeOne))
-        Assert.Equal(2,partial.PhaseSpaceMerges.Length)
+        Assert.Equal(1,partial.NodeMerges.Length)
         Assert.Equal(2,partial.CollectedRunCount)
-        for phase in partial.PhaseSpaceMerges do Assert.Equal(1,phase.SourceRunCount)
+        Assert.Equal(2,partial.NodeMerges.Head.SourceRunCount)
+        Assert.Equal("1",partial.NodeMerges.Head.NodeDigit)
+        let partialNode = assertOk (RawDose.read partial.NodeMerges.Head.DosePath)
+        close 5. partialNode.ValuesGy[0] 1e-8
         close 5. partial.MaximumRawGy 1e-12
         let full = assertOk (CollectDicomOperation.collect settings (request true (rows |> List.map (fun (run,_,_,_,_) -> run))))
-        Assert.Equal(2,full.PhaseSpaceMerges.Length)
+        Assert.Equal(2,full.NodeMerges.Length)
         Assert.Equal(4,full.CollectedRunCount)
-        let expected = ["01",3.;"02",12.]
-        for (index,maximum) in expected do
-            let phase = full.PhaseSpaceMerges |> List.find (fun item -> item.PhaseSpaceIndex=index)
-            Assert.Equal(2,phase.SourceRunCount)
-            Assert.Equal(Path.Combine(full.OutputFolder,"merged-over-nodes","phsp"+index+"_merged.dcm"),phase.DosePath)
-            close maximum phase.MaximumRawGy 1e-12
-            let decoded = assertOk (RawDose.read phase.DosePath)
+        let expected = ["1",5.;"2",10.]
+        for (digit,maximum) in expected do
+            let node = full.NodeMerges |> List.find (fun item -> item.NodeDigit=digit)
+            Assert.Equal(2,node.SourceRunCount)
+            Assert.Equal(Path.Combine(full.OutputFolder,"merged-over-phsp","node"+digit.PadLeft(2,'0')+"_merged.dcm"),node.DosePath)
+            close maximum node.MaximumRawGy 1e-12
+            let decoded = assertOk (RawDose.read node.DosePath)
             close maximum decoded.ValuesGy[0] 1e-8
             close (maximum/2.) decoded.ValuesGy[1] 1e-8
             close 0. decoded.ValuesGy[2] 1e-8
@@ -323,9 +326,9 @@ let phaseSpaceCollection () =
         close 15. total.ValuesGy[0] 1e-8
         close 7.5 total.ValuesGy[1] 1e-8
         let json = File.ReadAllText full.ManifestPath
-        Assert.Contains("PhaseSpaceMerges",json)
-        Assert.Contains("merged-over-nodes/phsp01_merged.dcm",json)
-        Assert.Contains("merged-over-nodes/phsp02_merged.dcm",json)
+        Assert.Contains("NodeMerges",json)
+        Assert.Contains("merged-over-phsp/node01_merged.dcm",json)
+        Assert.Contains("merged-over-phsp/node02_merged.dcm",json)
         Assert.True(File.Exists partial.DosePath)
         Assert.True(partial.OutputFolder <> full.OutputFolder))
 

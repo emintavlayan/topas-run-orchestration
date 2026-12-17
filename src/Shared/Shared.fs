@@ -447,9 +447,9 @@ type DicomCollectRequest = {
     ConfirmUnchangedInputs: bool
 }
 
-/// Represents one phase-space dose summed across the selected node runs.
-type DicomPhaseSpaceMerge = {
-    PhaseSpaceIndex: string
+/// Represents one node dose summed across its selected phase-space runs.
+type DicomNodeMerge = {
+    NodeDigit: string
     SourceRunCount: int
     DosePath: string
     MaximumRawGy: float
@@ -465,7 +465,7 @@ type DicomCollectResult = {
     CollectedRunCount: int
     ExpectedRunCount: int
     MaximumRawGy: float
-    PhaseSpaceMerges: DicomPhaseSpaceMerge list
+    NodeMerges: DicomNodeMerge list
 }
 
 /// Represents a validated server-staged original patient export without exposing patient UIDs.
