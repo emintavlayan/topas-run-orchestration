@@ -414,8 +414,11 @@ let private buildScorerPaths (collectionFolder: string) (scorer: CollectScorer) 
     {
         Scorer = scorer.Name
         OutputFolder = folder
-        SummaryPath = plannedSummaryPathInOutputFolder folder
-        UncertaintyPath = plannedUncertaintyPathInOutputFolder folder
+        SummaryPath = plannedScorerSummaryPath folder scorer
+        UncertaintyPath =
+            match scorer.Format with
+            | CollectFormat.Csv -> plannedUncertaintyPathInOutputFolder folder
+            | CollectFormat.RtDose -> ""
         ManifestPath = plannedManifestPathInOutputFolder folder
     }
 
@@ -453,7 +456,7 @@ let previewCollect (settings: TsebtSettings) (request: CollectPreviewRequest) : 
                     NodeCount = effectiveRows |> List.map _.NodeDigit |> List.distinct |> List.length
                     OutputFolder = outputFolder
                     PlannedMergedFiles =
-                        scorerPaths |> List.collect (fun paths -> plannedMergedFilesInOutputFolder paths.OutputFolder effectiveRows)
+                        scorers |> List.collect (fun scorer -> plannedScorerMergedFiles (scorerOutputFolderPath outputFolder scorer) scorer effectiveRows)
                     FinalSummaryPath = scorerPaths |> List.tryHead |> Option.map _.SummaryPath |> Option.defaultValue ""
                     ManifestPath = plannedManifestPath settings request.SeedBase
                     Preflight = preflight
@@ -466,12 +469,13 @@ let previewCollect (settings: TsebtSettings) (request: CollectPreviewRequest) : 
 
 /// Builds collect manifest lines from generated run rows.
 let private buildCollectManifestLines (scorers: CollectScorer list) (rows: CollectRunRow list) : string list =
-    let header = "scorer\trunId\tphaseSpaceIndex\tnodeDigit\tcsvPath\tlogPath"
+    let pathColumn = if scorers |> List.exists (fun scorer -> scorer.Format = CollectFormat.RtDose) then "scorerPath" else "csvPath"
+    let header = $"scorer\trunId\tphaseSpaceIndex\tnodeDigit\t{pathColumn}\tlogPath"
     let lines =
         scorers
         |> List.collect (fun scorer ->
             rows |> List.map (fun row ->
-                let csvPath = row.OutputFilePath + scorer.Suffix + ".csv"
+                let csvPath = scorerFilePath scorer row
                 let logPath = row.OutputFilePath + ".log"
                 $"{scorer.Name}\t{row.RunId}\t{row.PhaseSpaceIndex}\t{row.NodeDigit}\t{csvPath}\t{logPath}"))
     header :: lines
@@ -546,7 +550,7 @@ let private mergePhaseSpaceCsvFiles
     |> List.sequenceResultM
 
 /// Collects one scorer independently using the existing merge and raw-batch uncertainty calculations.
-let private collectScorer
+let private collectCsvScorer
     (seedBase: string)
     (collectionFolder: string)
     (rows: CollectRunRow list)
@@ -569,6 +573,53 @@ let private collectScorer
         return merged
     }
     |> Result.mapError (fun message -> $"Scorer '{scorer.Name}': {message}")
+
+/// Collects one RTDOSE scorer over nodes and then phase spaces without intermediate dose quantization.
+let private collectDicomScorer
+    (seedBase: string)
+    (collectionFolder: string)
+    (rows: CollectRunRow list)
+    (scorer: CollectScorer)
+    : Result<CollectedPhaseSpaceResult list, string> =
+    let paths = buildScorerPaths collectionFolder scorer
+    let groups = rows |> List.groupBy _.PhaseSpaceIndex |> List.sortBy fst
+
+    let rec mergeGroups (accumulated: CollectDicomMerge.DoseVolume option) (outputs: CollectedPhaseSpaceResult list) remaining =
+        result {
+            match remaining with
+            | [] ->
+                let! total = accumulated |> Result.requireSome "No RTDOSE phase-space groups."
+                do! CollectDicomMerge.writeDose paths.SummaryPath total
+                return List.rev outputs
+            | (index, phaseRows) :: tail ->
+                let rawPaths = phaseRows |> List.map (scorerFilePath scorer)
+                do! Result.requireTrue "Duplicate raw dose paths." (List.distinct rawPaths = rawPaths)
+                let output = Path.Combine(mergedOutputFolderPathInCollection paths.OutputFolder, $"phsp{index}_merged.dcm")
+                logCollectStage seedBase "MergeDicomPhaseSpace" $"scorer={scorer.Name}; phaseSpaceIndex={index}; sourceCount={rawPaths.Length}"
+                let! phaseDose = CollectDicomMerge.sumFiles rawPaths
+                let! total =
+                    match accumulated with
+                    | None -> Ok phaseDose
+                    | Some previous -> CollectDicomMerge.sumDose previous phaseDose
+                do! CollectDicomMerge.writeDose output phaseDose
+                let merged = { PhaseSpaceIndex = index; MergedFilePath = output; SourceCsvCount = rawPaths.Length }
+                return! mergeGroups (Some total) (merged :: outputs) tail
+        }
+
+    result {
+        do! validateCollectOutputCollisions
+                (plannedScorerMergedFiles paths.OutputFolder scorer rows) paths.SummaryPath ""
+        let! merged = mergeGroups None [] groups
+        do! writeCollectManifest paths.ManifestPath (buildCollectManifestLines [ scorer ] rows)
+        return merged
+    }
+    |> Result.mapError (fun message -> $"Scorer '{scorer.Name}': {message}")
+
+/// Dispatches one scorer to its native-format collector.
+let private collectScorer seedBase collectionFolder rows (scorer: CollectScorer) =
+    match scorer.Format with
+    | CollectFormat.Csv -> collectCsvScorer seedBase collectionFolder rows scorer
+    | CollectFormat.RtDose -> collectDicomScorer seedBase collectionFolder rows scorer
 
 /// Updates collect metadata columns in generated_batches after successful collect.
 let private updateCollectedBatchMetadata
@@ -690,7 +741,11 @@ let collectBatch (settings: TsebtSettings) (request: CollectRequest) : Result<Co
 
         match operationResult with
         | Ok collected ->
-            let registration = DatasetOperation.registerCollectedResult settings collected |> Result.map _.Id
+            let registration =
+                if collected.Scorers |> List.forall (fun scorer -> String.IsNullOrEmpty scorer.UncertaintyPath) then
+                    Error "RTDOSE collection is not a 1D curve dataset."
+                else
+                    DatasetOperation.registerCollectedResult settings collected |> Result.map _.Id
             Ok {collected with DatasetRegistration=registration}
         | Error errorMessage ->
             recordCollectionAttemptFailureBestEffort

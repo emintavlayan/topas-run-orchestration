@@ -3,6 +3,9 @@ module Server.Tests.CollectTests
 open System
 open System.Globalization
 open System.IO
+open FellowOakDicom
+open FellowOakDicom.Imaging
+open FellowOakDicom.IO.Buffer
 open Microsoft.Data.Sqlite
 open Xunit
 open Server.Tests.TestHelpers
@@ -965,3 +968,76 @@ let ``Scorer discovery recognizes seed11137 phsp21 production files`` () =
         for scorer in scorers do
             let csvPath = scorerRunRows scorer [ row ] |> List.head |> expectedCsvAndLogPaths |> fst
             Assert.Equal(row.OutputFilePath + "_" + scorer.Name + ".csv", csvPath))
+
+/// Creates a small synthetic multi-frame RTDOSE with known stored pixels and physical scaling.
+let private writeTestRtDose (path: string) (scale: float) (offset: float) (stored: uint16 array) =
+    let dataset = DicomDataset(DicomTransferSyntax.ExplicitVRLittleEndian)
+    dataset.AddOrUpdate<string>(DicomTag.SOPClassUID, DicomUID.RTDoseStorage.UID) |> ignore
+    dataset.AddOrUpdate<string>(DicomTag.SOPInstanceUID, DicomUIDGenerator.GenerateDerivedFromUUID().UID) |> ignore
+    dataset.AddOrUpdate<string>(DicomTag.SeriesInstanceUID, DicomUIDGenerator.GenerateDerivedFromUUID().UID) |> ignore
+    dataset.AddOrUpdate<string>(DicomTag.StudyInstanceUID, "2.25.12345") |> ignore
+    dataset.AddOrUpdate<string>(DicomTag.FrameOfReferenceUID, "2.25.12346") |> ignore
+    dataset.AddOrUpdate<string>(DicomTag.PatientID, "SYNTHETIC") |> ignore
+    dataset.AddOrUpdate<string>(DicomTag.Modality, "RTDOSE") |> ignore
+    dataset.AddOrUpdate<string>(DicomTag.DoseUnits, "GY") |> ignore
+    dataset.AddOrUpdate<string>(DicomTag.DoseType, "PHYSICAL") |> ignore
+    dataset.AddOrUpdate<string>(DicomTag.DoseSummationType, "UNREF_PLAN") |> ignore
+    dataset.AddOrUpdate<string>(DicomTag.DoseGridScaling, scale.ToString(CultureInfo.InvariantCulture)) |> ignore
+    dataset.AddOrUpdate<ushort>(DicomTag.Rows, 1us) |> ignore
+    dataset.AddOrUpdate<ushort>(DicomTag.Columns, 2us) |> ignore
+    dataset.AddOrUpdate<ushort>(DicomTag.BitsAllocated, 16us) |> ignore
+    dataset.AddOrUpdate<ushort>(DicomTag.BitsStored, 16us) |> ignore
+    dataset.AddOrUpdate<ushort>(DicomTag.HighBit, 15us) |> ignore
+    dataset.AddOrUpdate<ushort>(DicomTag.SamplesPerPixel, 1us) |> ignore
+    dataset.AddOrUpdate<ushort>(DicomTag.PixelRepresentation, 0us) |> ignore
+    dataset.AddOrUpdate<string>(DicomTag.PhotometricInterpretation, "MONOCHROME2") |> ignore
+    dataset.AddOrUpdate<float>(DicomTag.ImagePositionPatient, [| offset; 0.0; 0.0 |]) |> ignore
+    dataset.AddOrUpdate<float>(DicomTag.ImageOrientationPatient, [| 1.0; 0.0; 0.0; 0.0; 1.0; 0.0 |]) |> ignore
+    dataset.AddOrUpdate<float>(DicomTag.PixelSpacing, [| 5.0; 5.0 |]) |> ignore
+    dataset.AddOrUpdate<float>(DicomTag.GridFrameOffsetVector, [| 0.0; 5.0 |]) |> ignore
+    dataset.AddOrUpdate<DicomTag>(DicomTag.FrameIncrementPointer, DicomTag.GridFrameOffsetVector) |> ignore
+    let pixels = DicomPixelData.Create(dataset, true)
+    for frame in 0 .. 1 do
+        let bytes = Array.zeroCreate<byte> 4
+        System.Buffer.BlockCopy(stored, frame * 4, bytes, 0, 4)
+        pixels.AddFrame(MemoryByteBuffer(bytes))
+    DicomFile(dataset).Save(path)
+
+/// Checks native RTDOSE discovery, node exclusion, voxel scaling and both collection stages.
+[<Fact>]
+let ``Collect RTDOSE supports a completed single node and a full batch`` () =
+    withScorerBatch [] (fun settings rows _ ->
+        for (index, row) in List.indexed rows do
+            writeTestRtDose (row.OutputFilePath + "_patientdose.dcm") (float (index + 1) / 10.0) 0.0 [| 1us; 2us; 3us; 0us |]
+        File.Delete(rows[1].OutputFilePath + ".log")
+        File.Delete(rows[3].OutputFilePath + ".log")
+        let request : Shared.CollectRequest = { SeedBase = "1001"; ExcludedPhaseSpaceIndexes = []; ExcludedNodeDigits = [ "2" ] }
+        let preview = assertOk (previewCollect settings { SeedBase = request.SeedBase; ExcludedPhaseSpaceIndexes = []; ExcludedNodeDigits = [ "2" ] })
+        Assert.True(preview.Preflight.CanCollect)
+        Assert.Equal(2, preview.Preflight.FoundCsvCount)
+        let partial = assertOk (collectBatch settings request)
+        Assert.Equal(2, partial.MergedFiles.Length)
+        Assert.EndsWith("dose_merged.dcm", partial.SummaryPath)
+        Assert.Equal("", partial.Scorers.Head.UncertaintyPath)
+        let partialDose = assertOk (CollectDicomMerge.readDose partial.SummaryPath)
+        Assert.Equal(0.4, partialDose.ValuesGy[0], 7)
+        Assert.Equal(1.2, partialDose.ValuesGy[2], 7)
+        for row in rows do File.WriteAllText(row.OutputFilePath + ".log", successfulTopasFooter)
+        let full = assertOk (collectBatch settings { request with ExcludedNodeDigits = [] })
+        let fullDose = assertOk (CollectDicomMerge.readDose full.SummaryPath)
+        Assert.Equal(1.0, fullDose.ValuesGy[0], 7)
+        Assert.Equal(2.0, fullDose.ValuesGy[1], 7)
+        Assert.Equal(3.0, fullDose.ValuesGy[2], 7)
+        Assert.Equal(0.0, fullDose.ValuesGy[3])
+        let firstPhase = assertOk (CollectDicomMerge.readDose full.MergedFiles.Head.MergedFilePath)
+        Assert.Equal(0.3, firstPhase.ValuesGy[0], 7)
+        Assert.NotEqual(partialDose.Dataset.GetSingleValue<string>(DicomTag.SOPInstanceUID), fullDose.Dataset.GetSingleValue<string>(DicomTag.SOPInstanceUID)))
+
+/// Checks that mismatched patient-coordinate grids are rejected rather than silently summed.
+[<Fact>]
+let ``RTDOSE collection rejects shifted dose geometry`` () =
+    withScorerBatch [] (fun settings rows _ ->
+        for (index, row) in List.indexed rows do
+            writeTestRtDose (row.OutputFilePath + "_patientdose.dcm") 0.1 (float index) [| 1us; 2us; 3us; 4us |]
+        let failure = assertError (collectBatch settings { SeedBase = "1001"; ExcludedPhaseSpaceIndexes = []; ExcludedNodeDigits = [] })
+        Assert.Contains("grids or patient coordinate identities differ", failure))

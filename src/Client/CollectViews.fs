@@ -25,9 +25,9 @@ let viewCollectWelcome () =
     Html.div [
         prop.className "space-y-2 text-sm text-base-content/80"
         prop.children [
-            Html.p "Collect reads TOPAS CSV/log outputs for one batch."
-            Html.p "It checks expected files, merges node outputs per phase-space, merges phase-space dose, and computes Type A uncertainty of the summed dose."
-            Html.p "The final outputs are merged-over-nodes, merged-over-phsp/dose_merged.csv, and dose_with_uncertainty.csv."
+            Html.p "Collect reads TOPAS CSV or RTDOSE outputs and completion logs for one batch."
+            Html.p "It checks expected files and merges node outputs per phase-space, then sums all phase-space doses. CSV scorers also receive Type A uncertainty."
+            Html.p "The final dose is stored in merged-over-phsp in its native format."
         ]
     ]
 
@@ -113,7 +113,7 @@ let viewCollectPreflight (collect: CollectModel) (dispatch: Msg -> unit) =
                         Html.p [ prop.text $"Effective phase-spaces: {preview.Preflight.EffectivePhaseSpaceCount}" ]
                         Html.p [ prop.text $"Effective nodes: {preview.Preflight.EffectiveNodeCount}" ]
                         Html.p [ prop.text ("Scorers: " + String.concat ", " preview.Preflight.Scorers) ]
-                        Html.p [ prop.text $"CSV found/missing: {preview.Preflight.FoundCsvCount}/{preview.Preflight.MissingCsvCount}" ]
+                        Html.p [ prop.text $"Scorer files found/missing: {preview.Preflight.FoundCsvCount}/{preview.Preflight.MissingCsvCount}" ]
                         Html.p [ prop.text $"Logs found/missing: {preview.Preflight.FoundLogCount}/{preview.Preflight.MissingLogCount}" ]
                     ]
                 ]
@@ -273,7 +273,7 @@ let viewCollectMergeReview (collect: CollectModel) =
                         prop.className "alert alert-info"
                         prop.children [
                             Html.span [ prop.className "loading loading-spinner loading-sm" ]
-                            Html.span "Collect is running. This may take several minutes for large TOPAS CSV files."
+                            Html.span "Collect is running. This may take several minutes for large TOPAS dose files."
                         ]
                     ]
                 | _ -> Html.none
@@ -302,7 +302,8 @@ let viewCollectMergeReview (collect: CollectModel) =
                         prop.children [
                             Html.h4 [ prop.className "font-semibold"; prop.text $"Scorer: {scorer.Scorer}" ]
                             Html.p $"Final merged dose: {scorer.SummaryPath}"
-                            Html.p $"Dose uncertainty: {scorer.UncertaintyPath}"
+                            if scorer.UncertaintyPath <> "" then
+                                Html.p $"Dose uncertainty: {scorer.UncertaintyPath}"
                             Html.p $"Scorer manifest: {scorer.ManifestPath}"
                         ]
                     ]
@@ -325,8 +326,8 @@ let viewCollectMergeReview (collect: CollectModel) =
                     ]
                 ]
                 Html.p "Node merge: sums dose across nodes for each phase-space file."
-                Html.p "Final merge: sums merged-over-nodes phase-space files into one final summed dose_merged.csv."
-                Html.p "Uncertainty: computes the Type A one-sigma uncertainty of that summed dose directly from the independent raw node/phase-space CSV batches, not a standard error of the mean."
+                Html.p "Final merge: sums the phase-space doses into one native-format dose file."
+                Html.p "CSV uncertainty is computed from raw node/phase-space batches. RTDOSE collection currently sums dose only."
             ]
         ]
     | Loading _ -> Html.p "Loading collect review..."
@@ -342,10 +343,13 @@ let viewCollectResult (collect: CollectModel) =
             prop.children [
                 Html.p [ prop.className "font-semibold text-emerald-700"; prop.text "Collect completed." ]
                 Html.p $"Status: {value.Status}"
-                match value.DatasetRegistration with
-                | Ok _ -> Html.p "Dataset registered. Select it in Analyse."
-                | Error message -> Html.p [prop.className "text-warning";prop.text ($"Dataset registration failed: {message} Retry from Import → Existing simulation collections.")]
-                Html.p $"CSV files read: {value.CsvReadCount}"
+                if value.Scorers |> List.forall (fun scorer -> scorer.UncertaintyPath = "") then
+                    Html.p "RTDOSE collected. Eclipse-specific export preparation is separate."
+                else
+                    match value.DatasetRegistration with
+                    | Ok _ -> Html.p "Dataset registered. Select it in Analyse."
+                    | Error message -> Html.p [prop.className "text-warning";prop.text ($"Dataset registration failed: {message} Retry from Import → Existing simulation collections.")]
+                Html.p $"Scorer files read: {value.CsvReadCount}"
                 Html.p $"Logs found: {value.LogFoundCount}"
                 Html.p $"Merged phase-space count: {value.MergedPhaseSpaceCount}"
                 Html.p [ prop.className "break-all"; prop.text $"Output folder: {value.OutputFolder}" ]
@@ -355,7 +359,8 @@ let viewCollectResult (collect: CollectModel) =
                         prop.children [
                             Html.h4 [ prop.className "font-semibold"; prop.text $"Scorer: {scorer.Scorer}" ]
                             Html.p $"Final merged dose: {scorer.SummaryPath}"
-                            Html.p $"Dose uncertainty: {scorer.UncertaintyPath}"
+                            if scorer.UncertaintyPath <> "" then
+                                Html.p $"Dose uncertainty: {scorer.UncertaintyPath}"
                             Html.p $"Scorer manifest: {scorer.ManifestPath}"
                         ]
                     ]
@@ -371,7 +376,7 @@ let viewCollectResult (collect: CollectModel) =
                                     for merged in value.MergedFiles do
                                         Html.li [
                                             prop.className "break-all"
-                                            prop.text $"{merged.PhaseSpaceIndex}: {merged.MergedFilePath} (source csv count: {merged.SourceCsvCount})"
+                                            prop.text $"{merged.PhaseSpaceIndex}: {merged.MergedFilePath} (source file count: {merged.SourceCsvCount})"
                                         ]
                                 ]
                             ]
@@ -404,7 +409,7 @@ let viewCollectPage (collect: CollectModel) (dispatch: Msg -> unit) =
         [
             { Title = "Welcome"; Description = "Review what Collect reads and writes." }
             { Title = "Batch"; Description = "Select a batch with TOPAS outputs." }
-            { Title = "Preflight"; Description = "Check expected CSV and log files." }
+            { Title = "Preflight"; Description = "Check expected scorer and log files." }
             { Title = "Review"; Description = "Review planned merge and uncertainty outputs." }
             { Title = "Result"; Description = "Review collected outputs." }
         ]

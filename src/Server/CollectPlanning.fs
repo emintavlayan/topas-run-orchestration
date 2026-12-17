@@ -43,7 +43,21 @@ let expectedCsvAndLogPaths (row: CollectRunRow) : string * string =
     row.OutputFilePath + ".csv", row.OutputFilePath + ".log"
 
 /// Represents one discovered scorer suffix and its output folder name.
-type CollectScorer = { Suffix: string; Name: string }
+[<RequireQualifiedAccess>]
+type CollectFormat = Csv | RtDose
+
+/// Represents a scorer together with its native output format.
+type CollectScorer = { Suffix: string; Name: string; Format: CollectFormat }
+
+/// Resolves the file extension for a scorer format.
+let scorerExtension format =
+    match format with
+    | CollectFormat.Csv -> ".csv"
+    | CollectFormat.RtDose -> ".dcm"
+
+/// Resolves one expected scorer file from a generated run.
+let scorerFilePath (scorer: CollectScorer) (row: CollectRunRow) =
+    row.OutputFilePath + scorer.Suffix + scorerExtension scorer.Format
 
 /// Maps an arbitrary scorer suffix to a safe folder name without silently conflating suffixes.
 let private scorerFromSuffix (suffix: string) : Result<CollectScorer, string> =
@@ -57,7 +71,7 @@ let private scorerFromSuffix (suffix: string) : Result<CollectScorer, string> =
        || (name |> Seq.exists (fun c -> Char.IsControl c || "<>:\"/\\|?*".Contains c)) then
         Error $"Scorer suffix cannot be used as an output folder: '{suffix}'"
     else
-        Ok { Suffix = suffix; Name = name }
+        Ok { Suffix = suffix; Name = name; Format = CollectFormat.Csv }
 
 /// Builds scorer families and rejects conflicting output folder names without accessing the filesystem.
 let collectScorersFromSuffixes (suffixes: string list) : Result<CollectScorer list, string> =
@@ -75,7 +89,7 @@ let collectScorersFromSuffixes (suffixes: string list) : Result<CollectScorer li
 let discoverCollectScorers (allRows: CollectRunRow list) (effectiveRows: CollectRunRow list) : Result<CollectScorer list, string> =
     try
         let effectivePaths = effectiveRows |> List.map _.OutputFilePath |> Set.ofList
-        let suffixes =
+        let families =
             allRows
             |> List.groupBy (fun row -> Path.GetDirectoryName(Path.GetFullPath row.OutputFilePath))
             |> List.collect (fun (folder, folderRows) ->
@@ -83,18 +97,33 @@ let discoverCollectScorers (allRows: CollectRunRow list) (effectiveRows: Collect
                 if not (Directory.Exists folder) then []
                 else
                     Directory.EnumerateFiles(folder)
-                    |> Seq.filter (fun path -> String.Equals(Path.GetExtension path, ".csv", StringComparison.Ordinal))
+                    |> Seq.filter (fun path -> [ ".csv"; ".dcm" ] |> List.contains (Path.GetExtension path))
                     |> Seq.choose (fun path ->
                         let stem = Path.GetFileNameWithoutExtension path
                         owners
                         |> List.tryFind (fun row -> stem.StartsWith(Path.GetFileName row.OutputFilePath, StringComparison.Ordinal))
                         |> Option.filter (fun row -> effectivePaths.Contains row.OutputFilePath)
-                        |> Option.map (fun row -> stem.Substring(Path.GetFileName(row.OutputFilePath).Length)))
+                        |> Option.map (fun row ->
+                            let format = if Path.GetExtension path = ".dcm" then CollectFormat.RtDose else CollectFormat.Csv
+                            stem.Substring(Path.GetFileName(row.OutputFilePath).Length), format))
                     |> Seq.toList)
 
-        collectScorersFromSuffixes suffixes
+        result {
+            let distinctFamilies = families |> List.distinct |> List.sort
+            let! scorers = collectScorersFromSuffixes (distinctFamilies |> List.map fst)
+            let! formats =
+                distinctFamilies
+                |> List.groupBy fst
+                |> List.traverseResultM (fun (suffix, entries) ->
+                    match entries with
+                    | [ (_, format) ] -> Ok (suffix, format)
+                    | _ -> Error $"Scorer '{suffix}' has both CSV and RTDOSE files. Use distinct scorer suffixes.")
+            let formatMap = Map.ofList formats
+            return scorers |> List.map (fun scorer ->
+                { scorer with Format = Map.tryFind scorer.Suffix formatMap |> Option.defaultValue CollectFormat.Csv })
+        }
     with ex ->
-        Error $"Failed discovering scorer CSV files: {ex.Message}"
+        Error $"Failed discovering scorer files: {ex.Message}"
 
 /// Appends one scorer suffix while retaining the original generated run identity.
 let scorerRunRows (scorer: CollectScorer) (rows: CollectRunRow list) : CollectRunRow list =
@@ -158,3 +187,13 @@ let failedCheck (name: string) (message: string) : CollectPreflightCheck =
 /// Builds a successful check with no message.
 let passedCheck (name: string) : CollectPreflightCheck = { Name = name; Ok = true; Message = None }
 
+
+/// Builds planned native-format merged outputs for a scorer.
+let plannedScorerMergedFiles (folder: string) (scorer: CollectScorer) (rows: CollectRunRow list) =
+    let extension = scorerExtension scorer.Format
+    collectPhaseSpaceIndexes rows
+    |> List.map (fun index -> Path.Combine(mergedOutputFolderPathInCollection folder, $"phsp{index}_merged{extension}"))
+
+/// Builds the native-format final merged dose path.
+let plannedScorerSummaryPath folder (scorer: CollectScorer) =
+    Path.Combine(mergedOverPhaseSpaceOutputFolderPathInCollection folder, "dose_merged" + scorerExtension scorer.Format)

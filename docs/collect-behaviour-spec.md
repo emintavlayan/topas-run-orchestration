@@ -310,3 +310,26 @@ All-or-nothing for status:
 - Collect does not convert bin coordinates into mm or dose into Gy/MU. Analyse performs the supported geometry mapping separately.
 
 For operators: [daily workflow](daily-workflow.md#3-collect-the-results). For output columns and units: [data reference](data-reference.md).
+
+
+## RTDOSE collection
+
+The Collect tab also discovers native `.dcm` RTDOSE scorer files alongside CSV. For example, `seed11201_phsp00_patientdose.dcm` belongs to the `patientdose` scorer. Different formats must use different suffixes. The existing node and phase-space exclusions and completed-log checks apply; a retained run must contain every discovered scorer.
+
+For each RTDOSE scorer:
+
+- Check uncompressed little-endian unsigned 16/32-bit physical dose in Gy.
+- Decode every file using its own DoseGridScaling. Validate patient/study/frame identity, dimensions, image position, orientation, spacing and ordered frame offsets; reject mismatches rather than resampling.
+- Sum over retained nodes for each phase-space index and write `merged-over-nodes/phspXX_merged.dcm`.
+- Sum the full-precision phase-space arrays and write `merged-over-phsp/dose_merged.dcm` (no intermediate DICOM quantization enters the final sum).
+- Encode each output with fresh instance/series UIDs and unsigned 32-bit pixels, and reread it to verify the quantization error. The output is uncalibrated research dose, not an Eclipse-ready plan dose.
+- Preserve original simulation files and write a manifest with the source paths.
+- Assumes TOPAS accumulated physical dose (Sum), not Mean. No MU calibration, patient rotation registration, uncertainty estimation or Eclipse-specific plan association is performed here.
+
+RTDOSE-only collections are not registered as one-dimensional curve datasets in Analyse. The legacy CSV-named API and SQLite count fields count native scorer files for compatibility; the Collect UI labels them as scorer file counts. An empty uncertainty path means uncertainty is not produced for the RTDOSE scorer. CSV processing and uncertainty calculations remain unchanged.
+
+### Run 1120 example
+
+Select run 1120 in Collect, exclude node digits 2 through 7, review preflight, and collect. The output under `outputs/1120/<timestamp>/patientdose/` contains 22 PHSP dose files and the final combined dose. Repeat with no exclusions after all nodes finish. Each collection creates a separate timestamped directory.
+
+The Eclipse import/export metadata adapter remains a separate step from numerical accumulation.

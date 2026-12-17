@@ -124,30 +124,35 @@ let private collectFileIssue
 /// Collects file issues for one generated run row.
 let private collectRowFileIssues (scorers: CollectScorer list) (row: CollectRunRow) : CollectFileIssue list =
     let _, logPath = expectedCsvAndLogPaths row
-    let csvIssues =
+    let scorerIssues =
         scorers
         |> List.collect (fun scorer ->
-            let csvPath = row.OutputFilePath + scorer.Suffix + ".csv"
-            if not (File.Exists csvPath) then
-                [ collectFileIssue row "Csv" csvPath "MissingCsv" None ]
-            else
-                let info = FileInfo(csvPath)
-
-                if info.Length <= 0L then
-                    [ collectFileIssue row "Csv" csvPath "EmptyCsv" (Some "CSV file is zero bytes.") ]
+            let path = scorerFilePath scorer row
+            match scorer.Format with
+            | CollectFormat.Csv ->
+                if not (File.Exists path) then
+                    [ collectFileIssue row "Csv" path "MissingCsv" None ]
+                elif FileInfo(path).Length <= 0L then
+                    [ collectFileIssue row "Csv" path "EmptyCsv" (Some "CSV file is zero bytes.") ]
                 else
-                    match hasNumericTopasCsvRows csvPath with
-                    | Error message -> [ collectFileIssue row "Csv" csvPath "CsvReadError" (Some message) ]
+                    match hasNumericTopasCsvRows path with
+                    | Error message -> [ collectFileIssue row "Csv" path "CsvReadError" (Some message) ]
                     | Ok true -> []
-                    | Ok false ->
-                        [
-                            collectFileIssue
-                                row
-                                "Csv"
-                                csvPath
-                                "NoNumericCsvRows"
-                                (Some "CSV exists but contains no numeric TOPAS scorer rows.")
-                        ])
+                    | Ok false -> [ collectFileIssue row "Csv" path "NoNumericCsvRows" (Some "CSV exists but contains no numeric TOPAS scorer rows.") ]
+            | CollectFormat.RtDose ->
+                if not (File.Exists path) then
+                    [ collectFileIssue row "Dicom" path "MissingDicom" None ]
+                elif FileInfo(path).Length <= 0L then
+                    [ collectFileIssue row "Dicom" path "EmptyDicom" (Some "RTDOSE file is zero bytes.") ]
+                elif not (File.Exists logPath) then
+                    [ collectFileIssue row "Dicom" path "UnverifiedDicom" (Some "The completion log is missing.") ]
+                else
+                    match readAllText logPath |> Result.bind classifyLogHealth with
+                    | Error message -> [ collectFileIssue row "Dicom" path "UnverifiedDicom" (Some message) ]
+                    | Ok() ->
+                        match CollectDicomMerge.validateFile path with
+                        | Ok() -> []
+                        | Error message -> [ collectFileIssue row "Dicom" path "DicomReadError" (Some message) ])
 
     let logIssues =
         if not (File.Exists logPath) then
@@ -160,11 +165,11 @@ let private collectRowFileIssues (scorers: CollectScorer list) (row: CollectRunR
                 | Ok() -> []
                 | Error message -> [ collectFileIssue row "Log" logPath "IncompleteTopasLog" (Some message) ]
 
-    csvIssues @ logIssues
+    scorerIssues @ logIssues
 
-/// Returns true when one issue belongs to a csv file.
-let private isCsvIssue (issue: CollectFileIssue) : bool =
-    String.Equals(issue.FileKind, "Csv", StringComparison.OrdinalIgnoreCase)
+/// Returns true when one issue belongs to a native scorer output file.
+let private isScorerIssue (issue: CollectFileIssue) : bool =
+    issue.FileKind = "Csv" || issue.FileKind = "Dicom"
 
 /// Returns true when one issue belongs to a log file.
 let private isLogIssue (issue: CollectFileIssue) : bool =
@@ -232,6 +237,9 @@ let buildCollectPreflightResult
     let effectiveRows = applyCollectExclusions rows excludedPhaseSpaceIndexes excludedNodeDigits
     let discovery = discoverCollectScorers rows effectiveRows
     let scorers = discovery |> Result.defaultValue []
+    let hasDicom = scorers |> List.exists (fun scorer -> scorer.Format = CollectFormat.RtDose)
+    let discoveryCheck = if hasDicom then "Scorer output families discovered" else "Scorer CSV families discovered"
+    let outputCheck = if hasDicom then "Input scorer files exist and have valid headers" else "Input CSV files exist and contain numeric scorer rows"
     let fileIssues = rows |> List.collect (collectRowFileIssues scorers)
     let effectiveRunCount = effectiveRows.Length
     let effectivePhaseSpaceCount = effectiveRows |> List.map _.PhaseSpaceIndex |> List.distinct |> List.length
@@ -242,8 +250,8 @@ let buildCollectPreflightResult
     let effectiveFileIssues =
         fileIssues |> List.filter (fun issue -> effectiveRowIds.Contains issue.RunId)
 
-    let foundCsvCount = effectiveRunCount * scorers.Length - (effectiveFileIssues |> List.filter isCsvIssue |> List.length)
-    let missingCsvCount = effectiveFileIssues |> List.filter isCsvIssue |> List.length
+    let foundCsvCount = effectiveRunCount * scorers.Length - (effectiveFileIssues |> List.filter isScorerIssue |> List.length)
+    let missingCsvCount = effectiveFileIssues |> List.filter isScorerIssue |> List.length
     let foundLogCount = effectiveRunCount - (effectiveFileIssues |> List.filter isLogIssue |> List.length)
     let missingLogCount = effectiveFileIssues |> List.filter isLogIssue |> List.length
 
@@ -268,15 +276,15 @@ let buildCollectPreflightResult
                 failedCheck "Rows remain after exclusions" "No rows remain after exclusions."
 
             match discovery with
-            | Ok _ -> passedCheck "Scorer CSV families discovered"
-            | Error message -> failedCheck "Scorer CSV families discovered" message
+            | Ok _ -> passedCheck discoveryCheck
+            | Error message -> failedCheck discoveryCheck message
 
             if missingCsvCount = 0 then
-                passedCheck "Input CSV files exist and contain numeric scorer rows"
+                passedCheck outputCheck
             else
                 failedCheck
-                    "Input CSV files exist and contain numeric scorer rows"
-                    $"Detected {missingCsvCount} csv file issues."
+                    outputCheck
+                    $"Detected {missingCsvCount} scorer file issues."
 
             if missingLogCount = 0 then
                 passedCheck "Log files contain successful TOPAS completion footer"
