@@ -46,13 +46,16 @@ The collector checks the recorded run identifiers and input parameters, rejects 
 
 Each collection creates a new snapshot:
 
+    outputs/<batch>/dicom/<id>/merged-over-nodes/phsp00_merged.dcm
+    outputs/<batch>/dicom/<id>/merged-over-nodes/phsp01_merged.dcm
+    ...
     outputs/<batch>/dicom/<id>/merged-over-phsp/node01_merged.dcm
     outputs/<batch>/dicom/<id>/merged-over-phsp/node02_merged.dcm
     ...
     outputs/<batch>/dicom/<id>/dose_sum_raw.dcm
     outputs/<batch>/dicom/<id>/manifest.json
 
-Each selected node has a separate sum of its selected completed PHSP runs. A complete seven-node batch produces seven node sums and one total dose; a single-node collection produces one node sum and the total dose. The final dose is computed independently from all original selected source files in deterministic order, rather than from re-decoded intermediate DICOM files, preserving the original accumulation precision. Partial collections can have different numbers of contributing PHSPs per node; the manifest records the exact PHSP indexes, source run IDs, counts, file hashes and relative output paths for every node sum. The final raw file keeps its existing path so the research export remains compatible. Raw values are accumulated in float64, then encoded as unsigned 32-bit with a new scaling factor. The file is reopened to verify geometry, identity and quantization bounds. Zero-dose volumes are supported. Source files are not changed. Partial snapshots are not automatically expanded when further runs finish: create a new collection from the intended registered runs. Never add cumulative snapshots to each other.
+Each selected node has a separate sum of its selected completed PHSP runs (merged-over-phsp). Each selected PHSP index also has a separate sum across its selected node runs (merged-over-nodes). A complete seven-node, 22-PHSP batch produces seven node sums, 22 PHSP sums and one total dose. These two groupings are alternative partitions of the same selected runs, never additional dose contributions. Do not add them together. The final dose is computed independently from all original selected source files in deterministic order, rather than from re-decoded intermediate DICOM files, preserving the original accumulation precision. Partial collections can have different numbers of contributing PHSPs per node or nodes per PHSP; the manifest records the exact contributing PHSP indexes or node digits, source run IDs, counts, file hashes and relative output paths for both partitions. The two partitions preserve data for later statistical studies but are not themselves an uncertainty estimate. The final raw file keeps its existing path so the research export remains compatible. Raw values are accumulated in float64, then encoded as unsigned 32-bit with a new scaling factor. The file is reopened to verify geometry, identity and quantization bounds. Zero-dose volumes are supported. Source files are not changed. Partial snapshots are not automatically expanded when further runs finish: create a new collection from the intended registered runs. Never add cumulative snapshots to each other.
 
 The raw DICOM file is an intermediate research representation, deliberately not a clinical PLAN RTDOSE. It is a history sum, not Gy/MU, prescription dose or a delivered course dose. Uncertainty, source weighting, phase-space reuse corrections, and different patient rotations or fields require additional modelling and are not implemented by this collector.
 

@@ -86,7 +86,7 @@ let View () =
         prop.className "rounded-box border border-base-300 bg-base-100 p-4 space-y-3"
         prop.children [
             Html.h2 [prop.className "text-lg font-semibold"; prop.text "Patient dose · DICOM collection"]
-            Html.p [prop.className "text-sm text-base-content/70"; prop.text "Collect completed TOPAS PatientDose runs into per-node PHSP sums and one immutable total raw history sum. No clinical calibration or uncertainty estimate is applied."]
+            Html.p [prop.className "text-sm text-base-content/70"; prop.text "Collect completed TOPAS PatientDose runs into per-node sums, per-PHSP sums and one immutable total raw history sum. No clinical calibration or uncertainty estimate is applied."]
             Html.div [
                 prop.className "flex flex-wrap items-end gap-3"
                 prop.children [
@@ -203,12 +203,21 @@ let View () =
                         Html.p value.DosePath
                         Html.details [
                             prop.children [
-                                Html.summary (sprintf "%d node dose files" value.NodeMerges.Length)
+                                Html.summary (sprintf "Merged over PHSP · %d node dose files" value.NodeMerges.Length)
                                 for node in value.NodeMerges do
                                     Html.p (sprintf "Node %s · %d PHSP runs · maximum %.9g Gy" (node.NodeDigit.PadLeft(2,'0')) node.SourceRunCount node.MaximumRawGy)
                                     Html.p node.DosePath
                             ]
                         ]
+                        Html.details [
+                            prop.children [
+                                Html.summary (sprintf "Merged over nodes · %d PHSP dose files" value.PhaseSpaceMerges.Length)
+                                for phase in value.PhaseSpaceMerges do
+                                    Html.p (sprintf "PHSP %s · %d node runs · maximum %.9g Gy" phase.PhaseSpaceIndex phase.SourceRunCount phase.MaximumRawGy)
+                                    Html.p phase.DosePath
+                            ]
+                        ]
+                        Html.p [prop.className "text-base-content/70"; prop.text "The two groupings contain the same selected runs. Do not add them together."]
                         Html.p value.ManifestPath
                         Html.p [prop.className "text-base-content/70"; prop.text "Research intermediate only. Not a validated Eclipse treatment-plan dose."]
                         EclipseCaseViews.Export value

@@ -455,6 +455,14 @@ type DicomNodeMerge = {
     MaximumRawGy: float
 }
 
+/// Represents one phase-space dose summed across the selected node runs.
+type DicomPhaseSpaceMerge = {
+    PhaseSpaceIndex: string
+    SourceRunCount: int
+    DosePath: string
+    MaximumRawGy: float
+}
+
 /// Represents the saved raw dose snapshot, not an Eclipse treatment dose.
 type DicomCollectResult = {
     SeedBase: string
@@ -466,6 +474,7 @@ type DicomCollectResult = {
     ExpectedRunCount: int
     MaximumRawGy: float
     NodeMerges: DicomNodeMerge list
+    PhaseSpaceMerges: DicomPhaseSpaceMerge list
 }
 
 /// Represents a validated server-staged original patient export without exposing patient UIDs.
