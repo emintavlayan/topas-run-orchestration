@@ -220,7 +220,7 @@ let Export (collection: DicomCollectResult) =
             match response with
             | Ok values ->
                 setCases values
-                setSelected ""
+                setSelected (match values with [caseId] -> caseId | _ -> "")
             | Error message ->
                 setCases []
                 setSelected ""
@@ -251,6 +251,13 @@ let Export (collection: DicomCollectResult) =
 
     React.useEffectOnce(fun () -> Async.StartImmediate (refresh ()))
 
+    let validCase = cases |> List.contains selected
+    let missingConditions = [
+        if not validCase then yield "Select an original research case."
+        if not geometry then yield "Confirm independently verified dose-grid alignment."
+        if not dedicated then yield "Confirm the dedicated research plan."
+    ]
+
     Html.details [
         prop.className "rounded border border-base-300 p-3 space-y-2"
         prop.children [
@@ -269,7 +276,7 @@ let Export (collection: DicomCollectResult) =
                                 prop.disabled busy
                                 prop.onChange (fun (v:string) -> setSelected v; setGeometry false; setDedicated false; setAnswer None)
                                 prop.children [
-                                    Html.option [prop.value ""; prop.text "Select case"]
+                                    yield Html.option [prop.value ""; prop.text "Select case"]
                                     for id in cases do yield Html.option [prop.value id; prop.text id]
                                 ]
                             ]
@@ -294,10 +301,12 @@ let Export (collection: DicomCollectResult) =
             ]
             Html.button [
                 prop.className "btn btn-sm btn-primary"
-                prop.disabled (busy || selected="" || not geometry || not dedicated)
+                prop.disabled (busy || not missingConditions.IsEmpty)
                 prop.text (if busy then "Working…" else "Create research export")
                 prop.onClick (fun _ -> Async.StartImmediate (export ()))
             ]
+            if not busy && not missingConditions.IsEmpty then
+                Html.p [prop.className "text-sm text-base-content/70"; prop.text (String.concat " " missingConditions)]
             if error <> "" then Html.p [prop.className "text-error text-sm"; prop.text error]
             match answer with
             | None -> Html.none
