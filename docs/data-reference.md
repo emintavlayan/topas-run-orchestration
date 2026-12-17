@@ -66,3 +66,7 @@ Keep SQLite metadata, generated inputs, raw CSVs/logs, collection manifests and 
 ## Saved datasets
 
 The configured SQLite database also holds `saved_datasets`, `saved_curves`, `saved_samples` and `saved_originals`. Results reads these snapshots. Original file bytes and numeric values are retained; coordinate mapping converts known units to mm, and raw cGy to Gy, during analysis. Unknown uncertainty is stored as SQL NULL. Metadata and mapping corrections are recorded with the curve. [Import and persistence details](import-guide.md).
+
+### Patient-dose DICOM phase-space sums
+
+A DICOM collection snapshot also contains `merged-over-nodes/phspXX_merged.dcm` for every selected PHSP index. These are native physical-dose history sums over the selected node runs. The total `dose_sum_raw.dcm` is accumulated from the original source grids, not the quantized intermediate files. The manifest records each PHSP output, its checksum and contributing run IDs.

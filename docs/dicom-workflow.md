@@ -40,16 +40,19 @@ Use the existing Generate, Run and Monitor workflow. The new DICOM collector is 
 
 The current supported contract is the existing PatientDose scorer: DoseToMedium, Report = Sum, OutputType = DICOM, Patient/RTDoseGrid, ReferencedDicomPatient = Patient, with a registered output stem ending in _patientdose.dcm. It does not accept a generic clinical RTDOSE as a raw simulation input.
 
-Preview a registered batch. Only completed runs with a valid TOPAS timing footer, no detected fatal error and a present dose file can be selected. Choose all runs or an explicit completed subset. Confirm that the external CT, material, CAD and phase-space assets have not changed during transport.
+Preview a registered batch. Only completed runs with a valid TOPAS timing footer, no detected fatal error and a present dose file can be selected. Choose all completed nodes or one specific node with **Collect from**; the entire generated batch can also be required. The server freezes the explicit set of previewed run IDs. Confirm that the external CT, material, CAD and phase-space assets have not changed during transport.
 
 The collector checks the recorded run identifiers and input parameters, rejects duplicate sources and incompatible configurations, and hashes input, log and dose files. Each dose is decoded as stored unsigned integer multiplied by its own DoseGridScaling. Physical grid geometry must agree before voxel-wise summation. No resampling, arbitrary scaling, division by history count or treatment normalization is applied.
 
 Each collection creates a new snapshot:
 
+    outputs/<batch>/dicom/<id>/merged-over-nodes/phsp00_merged.dcm
+    outputs/<batch>/dicom/<id>/merged-over-nodes/phsp01_merged.dcm
+    ...
     outputs/<batch>/dicom/<id>/dose_sum_raw.dcm
     outputs/<batch>/dicom/<id>/manifest.json
 
-Raw values are accumulated in float64, then encoded as unsigned 32-bit with a new scaling factor. The file is reopened to verify geometry, identity and quantization bounds. Zero-dose volumes are supported. Source files are not changed. Partial snapshots are not automatically expanded when further runs finish: create a new collection from the intended registered runs. Never add cumulative snapshots to each other.
+Each selected phase space has a separate node sum. The final dose is computed independently from all original selected source files in deterministic order, rather than from re-decoded intermediate DICOM files, preserving the original accumulation precision. Partial collections can have different numbers of contributing nodes per PHSP; the manifest records the exact source run IDs, counts, file hashes and relative output paths for every phase-space sum. The final raw file keeps its existing path so the research export remains compatible. Raw values are accumulated in float64, then encoded as unsigned 32-bit with a new scaling factor. The file is reopened to verify geometry, identity and quantization bounds. Zero-dose volumes are supported. Source files are not changed. Partial snapshots are not automatically expanded when further runs finish: create a new collection from the intended registered runs. Never add cumulative snapshots to each other.
 
 The raw DICOM file is an intermediate research representation, deliberately not a clinical PLAN RTDOSE. It is a history sum, not Gy/MU, prescription dose or a delivered course dose. Uncertainty, source weighting, phase-space reuse corrections, and different patient rotations or fields require additional modelling and are not implemented by this collector.
 

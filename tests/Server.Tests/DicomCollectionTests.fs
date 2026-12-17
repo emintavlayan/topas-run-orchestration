@@ -264,6 +264,71 @@ let registeredPartialCollection () =
         assertError (CollectDicomOperation.collect settings fullRequest) |> ignore)
 
 
+/// Verifies per-PHSP node sums and the total from an explicit single-node or complete selection.
+[<Fact>]
+let phaseSpaceCollection () =
+    withFolder (fun root ->
+        let settings = buildSettings root
+        assertOk (Bootstrap.ensureRootFolders settings) |> ignore
+        assertOk (SqliteInit.initialize settings) |> ignore
+        let seedBase = "1001"
+        /// Creates one registered input with the corresponding distinct PHSP source.
+        let makeRow phase node =
+            let seed = seedBase+node
+            let run = GeneratePlanning.buildRunId phase seed
+            let inputPath = GeneratePlanning.buildInputFilePath settings seedBase seed phase
+            let output = GeneratePlanning.buildOutputFilePath settings seedBase run
+            Directory.CreateDirectory(Path.GetDirectoryName inputPath) |> ignore
+            Directory.CreateDirectory(Path.GetDirectoryName output) |> ignore
+            let contents = input seed output
+            let source = if phase = "02" then contents.Replace("ps.IAEAphsp","ps02.IAEAphsp") else contents
+            File.WriteAllText(inputPath,source)
+            run,phase,node,inputPath,output
+        let rows = [makeRow "01" "1";makeRow "01" "2";makeRow "02" "1";makeRow "02" "2"]
+        do
+            use conn = new SqliteConnection("Data Source="+Path.Combine(root,"database","app.db"))
+            conn.Open()
+            seedGeneratedBatch conn seedBase rows
+            use update = conn.CreateCommand()
+            update.CommandText <- "UPDATE generated_runs SET phase_space_file = 'ps02.IAEAphsp' WHERE phase_space_index = '02';"
+            update.ExecuteNonQuery() |> ignore
+        let id = identity ()
+        for ((_,_,_,_,output),scale) in List.zip rows [0.01;0.02;0.04;0.08] do
+            writeDose (output+"_patientdose.dcm") id (uid ()) 0. scale 32 [|100u;50u;0u;25u;100u;50u;25u;0u|]
+            File.WriteAllText(output+".log",footer)
+        /// Selects only the runs requested by the operator.
+        let request complete selected : DicomCollectRequest = {
+            SeedBase=seedBase; RunIds=selected; RequireComplete=complete; ConfirmUnchangedInputs=true
+        }
+        let nodeOne = rows |> List.choose (fun (run,_,node,_,_) -> if node="1" then Some run else None)
+        let partial = assertOk (CollectDicomOperation.collect settings (request false nodeOne))
+        Assert.Equal(2,partial.PhaseSpaceMerges.Length)
+        Assert.Equal(2,partial.CollectedRunCount)
+        for phase in partial.PhaseSpaceMerges do Assert.Equal(1,phase.SourceRunCount)
+        close 5. partial.MaximumRawGy 1e-12
+        let full = assertOk (CollectDicomOperation.collect settings (request true (rows |> List.map (fun (run,_,_,_,_) -> run))))
+        Assert.Equal(2,full.PhaseSpaceMerges.Length)
+        Assert.Equal(4,full.CollectedRunCount)
+        let expected = ["01",3.;"02",12.]
+        for (index,maximum) in expected do
+            let phase = full.PhaseSpaceMerges |> List.find (fun item -> item.PhaseSpaceIndex=index)
+            Assert.Equal(2,phase.SourceRunCount)
+            Assert.Equal(Path.Combine(full.OutputFolder,"merged-over-nodes","phsp"+index+"_merged.dcm"),phase.DosePath)
+            close maximum phase.MaximumRawGy 1e-12
+            let decoded = assertOk (RawDose.read phase.DosePath)
+            close maximum decoded.ValuesGy[0] 1e-8
+            close (maximum/2.) decoded.ValuesGy[1] 1e-8
+            close 0. decoded.ValuesGy[2] 1e-8
+        let total = assertOk (RawDose.read full.DosePath)
+        close 15. total.ValuesGy[0] 1e-8
+        close 7.5 total.ValuesGy[1] 1e-8
+        let json = File.ReadAllText full.ManifestPath
+        Assert.Contains("PhaseSpaceMerges",json)
+        Assert.Contains("merged-over-nodes/phsp01_merged.dcm",json)
+        Assert.Contains("merged-over-nodes/phsp02_merged.dcm",json)
+        Assert.True(File.Exists partial.DosePath)
+        Assert.True(partial.OutputFolder <> full.OutputFolder))
+
 /// Stages two synthetic original CT images and their explicit structure and research-plan references.
 let private stageOriginal (folder:string) (id:Identity) =
     Directory.CreateDirectory folder |> ignore
